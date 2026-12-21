@@ -14,6 +14,15 @@ use Atria\Database\Schema\Schema;
 use Atria\Http\Client\HttpClient;
 use Atria\Http\Router;
 use Atria\Http\Session;
+use Atria\Cli\Command;
+use Atria\Cli\Commands\KeyGenerateCommand;
+use Atria\Cli\Commands\ListCommand;
+use Atria\Cli\Commands\MigrateFreshCommand;
+use Atria\Cli\Commands\MigrateRollbackCommand;
+use Atria\Cli\Commands\MigrateRunCommand;
+use Atria\Cli\Commands\MigrateStatusCommand;
+use Atria\Cli\Output;
+use Atria\Cli\CommandRunner;
 use Atria\Modules\Auth\AuthConfig;
 use Atria\Modules\Auth\AuthManager;
 use Atria\Modules\Auth\Services\AuthTokenService;
@@ -37,6 +46,7 @@ class Config
     private string $authConfigPath;
     private string $viewConfigPath;
     private string $viteConfigPath;
+    private string $commandsConfigPath;
     /** @var array<string, mixed> */
     private array $authConfig;
     /** @var array<string, mixed> */
@@ -54,6 +64,7 @@ class Config
         $this->authConfigPath = $this->configPath . '/auth.php';
         $this->viewConfigPath = $this->configPath . '/view.php';
         $this->viteConfigPath = $this->configPath . '/vite.php';
+        $this->commandsConfigPath = $this->configPath . '/commands.php';
     }
 
     public function configureApp(Container $container, Router $router): void
@@ -83,6 +94,43 @@ class Config
         $this->configureView($container);
         $this->configureMercure($container);
         $this->configureAuth($container);
+        $this->configureTerminal($container);
+    }
+
+    /**
+     * Registers the command runner with the Core commands and the application's
+     * own, listed as class names in the optional config/commands.php.
+     */
+    private function configureTerminal(Container $container): void
+    {
+        $commands = [
+            ListCommand::class,
+            KeyGenerateCommand::class,
+            MigrateRunCommand::class,
+            MigrateRollbackCommand::class,
+            MigrateStatusCommand::class,
+            MigrateFreshCommand::class,
+        ];
+
+        if (is_file($this->commandsConfigPath)) {
+            /** @var list<class-string<Command>> $appCommands */
+            $appCommands = require $this->commandsConfigPath;
+            $commands = [...$commands, ...$appCommands];
+        }
+
+        if (!$container->has(Output::class)) {
+            $container->singleton(Output::class, static fn(): Output => new Output());
+        }
+
+        $container->singleton(CommandRunner::class, static function () use ($container, $commands): CommandRunner {
+            $output = $container->make(Output::class);
+
+            if (!$output instanceof Output) {
+                throw new \RuntimeException('Invalid ' . Output::class . ' binding.');
+            }
+
+            return new CommandRunner($container, $commands, $output);
+        });
     }
 
     private function configureContainer(Container $container): void

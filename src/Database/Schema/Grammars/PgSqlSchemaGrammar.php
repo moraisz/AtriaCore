@@ -29,4 +29,14 @@ class PgSqlSchemaGrammar extends SchemaGrammar
     {
         return $value ? 'TRUE' : 'FALSE';
     }
+
+    public function compileListTables(): string
+    {
+        return 'SELECT tablename AS name FROM pg_tables WHERE schemaname = current_schema()';
+    }
+
+    public function compileDropAll(array $tables): array
+    {
+        return ['DROP TABLE IF EXISTS ' . implode(', ', array_map($this->quoteIdentifier(...), $tables)) . ' CASCADE'];
+    }
 }

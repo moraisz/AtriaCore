@@ -1,0 +1,5 @@
+{
+    "name": "atria/terminal-fixture",
+    "description": "Marks tests/Fixtures/terminal as an application root for bin/atria tests.",
+    "type": "project"
+}

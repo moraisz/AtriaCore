@@ -21,4 +21,26 @@ class SqliteSchemaGrammar extends SchemaGrammar
             default => throw new \InvalidArgumentException("Unsupported column type: {$column->type}"),
         };
     }
+
+    public function compileListTables(): string
+    {
+        return "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'";
+    }
+
+    public function compileDropAll(array $tables): array
+    {
+        return [
+            'PRAGMA foreign_keys = OFF',
+            ...array_map(fn(string $table): string => 'DROP TABLE IF EXISTS ' . $this->quoteIdentifier($table), $tables),
+            'PRAGMA foreign_keys = ON',
+        ];
+    }
+
+    /**
+     * PRAGMA foreign_keys is a no-op inside a transaction.
+     */
+    public function dropAllInTransaction(): bool
+    {
+        return false;
+    }
 }

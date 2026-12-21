@@ -34,4 +34,62 @@ class Schema
     {
         $this->connection->execute($this->grammar->compileDrop($table), []);
     }
+
+    /**
+     * Names of every table in the current database.
+     *
+     * @return list<string>
+     */
+    public function tables(): array
+    {
+        $names = [];
+
+        foreach ($this->connection->execute($this->grammar->compileListTables(), [])->rows as $row) {
+            $name = $row['name'] ?? null;
+
+            if (is_string($name)) {
+                $names[] = $name;
+            }
+        }
+
+        return $names;
+    }
+
+    /**
+     * Drops every table of the current database, ignoring foreign keys between them.
+     */
+    public function dropAllTables(): void
+    {
+        $tables = $this->tables();
+
+        if ($tables === []) {
+            return;
+        }
+
+        $statements = $this->grammar->compileDropAll($tables);
+
+        if (!$this->grammar->dropAllInTransaction()) {
+            foreach ($statements as $sql) {
+                $this->connection->execute($sql, []);
+            }
+
+            return;
+        }
+
+        $this->connection->beginTransaction();
+
+        try {
+            foreach ($statements as $sql) {
+                $this->connection->execute($sql, []);
+            }
+
+            $this->connection->commit();
+        } catch (\Throwable $e) {
+            if ($this->connection->inTransaction()) {
+                $this->connection->rollback();
+            }
+
+            throw $e;
+        }
+    }
 }

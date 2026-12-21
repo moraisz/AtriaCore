@@ -8,6 +8,7 @@ use Atria\Database\AbstractClasses\Migration;
 use Atria\Database\Contracts\QueryBuilder;
 use Atria\Database\Schema\Blueprint;
 use Atria\Database\Schema\Schema;
+use Closure;
 
 class Migrator
 {
@@ -43,52 +44,51 @@ class Migrator
         });
     }
 
-    public function run(): void
+    /**
+     * Runs every pending migration in one new batch.
+     *
+     * @param (Closure(string, string, float): void)|null $report Called with ('migrating'|'migrated', migration, seconds).
+     * @param (Closure(): bool)|null $shouldStop Checked before each migration, e.g. after Ctrl+C.
+     * @return list<string> The migrations that ran.
+     */
+    public function run(?Closure $report = null, ?Closure $shouldStop = null): array
     {
-        echo "Running migrations...\n";
-
-        $files = $this->migrationFiles();
-
         $executed = $this->getExecutedMigrations();
         $batch = $this->getNextBatch();
+        $ran = [];
 
-        if (empty($files)) {
-            echo "No migrations found\n";
-            return;
-        }
-
-        if (count($executed) === count($files)) {
-            echo "All migrations are already executed\n";
-            return;
-        }
-
-        foreach ($files as $migration => $file) {
-
-            if (in_array($migration, $executed)) {
+        foreach ($this->migrationFiles() as $migration => $file) {
+            if (in_array($migration, $executed, true)) {
                 continue;
             }
 
-            echo "Migrating: {$migration}\n";
-
-            $instance = require $file;
-
-            if (!$instance instanceof Migration) {
-                throw new \Exception("Migration {$migration} must return a Migration instance");
+            if ($shouldStop !== null && $shouldStop()) {
+                break;
             }
 
-            $instance->setQueryBuilder($this->queryBuilder);
-            $instance->setSchema($this->schema);
-            $instance->up();
+            $report?->__invoke('migrating', $migration, 0.0);
+            $start = hrtime(true);
 
+            $this->load($migration, $file)->up();
             $this->logMigration($migration, $batch);
-            echo "Migrated: {$migration}\n";
+
+            $report?->__invoke('migrated', $migration, (hrtime(true) - $start) / 1e9);
+            $ran[] = $migration;
         }
+
+        return $ran;
     }
 
-    public function rollback(int $steps = 1): void
+    /**
+     * Rolls back the last batches, newest migration first.
+     *
+     * @param int $steps Batches to roll back; 0 or less rolls back every batch.
+     * @param (Closure(string, string, float): void)|null $report Called with ('rolling back'|'rolled back', migration, seconds).
+     * @param (Closure(): bool)|null $shouldStop Checked before each migration.
+     * @return list<string> The migrations rolled back.
+     */
+    public function rollback(int $steps = 1, ?Closure $report = null, ?Closure $shouldStop = null): array
     {
-        echo "Running rollback migrations...\n";
-
         $files = $this->migrationFiles();
 
         $batches = $this->queryBuilder
@@ -102,9 +102,8 @@ class Migrator
 
         $batches = $batches->execute();
 
-        if (empty($batches)) {
-            echo "Nothing to rollback\n";
-            return;
+        if ($batches === []) {
+            return [];
         }
 
         /** @var array<int, array<string, mixed>> $migrations */
@@ -115,6 +114,8 @@ class Migrator
             ->orderBy('id', 'DESC')
             ->execute();
 
+        $rolledBack = [];
+
         foreach ($migrations as $migration) {
             $migrationName = is_string($migration['migration'] ?? null) ? $migration['migration'] : '';
             $file = $files[$migrationName] ?? null;
@@ -123,21 +124,79 @@ class Migrator
                 throw new \RuntimeException("Migration file not found for {$migrationName}");
             }
 
-            echo "Rolling back: {$migrationName}\n";
-
-            $instance = require $file;
-
-            if (!$instance instanceof Migration) {
-                throw new \Exception("Migration must return a Migration instance");
+            if ($shouldStop !== null && $shouldStop()) {
+                break;
             }
 
-            $instance->setQueryBuilder($this->queryBuilder);
-            $instance->setSchema($this->schema);
-            $instance->down();
+            $report?->__invoke('rolling back', $migrationName, 0.0);
+            $start = hrtime(true);
 
+            $this->load($migrationName, $file)->down();
             $this->removeMigration($migrationName);
-            echo "Rolled back: {$migrationName}\n";
+
+            $report?->__invoke('rolled back', $migrationName, (hrtime(true) - $start) / 1e9);
+            $rolledBack[] = $migrationName;
         }
+
+        return $rolledBack;
+    }
+
+    /**
+     * Every known migration, in order, with the batch it ran in (null when pending).
+     * Migrations recorded in the database whose file is gone are listed too.
+     *
+     * @return list<array{migration: string, batch: ?int}>
+     */
+    public function status(): array
+    {
+        $rows = $this->queryBuilder
+            ->select(['migration', 'batch'])
+            ->from('migrations')
+            ->execute();
+
+        $batches = [];
+        foreach ($rows as $row) {
+            if (is_string($row['migration'] ?? null) && is_numeric($row['batch'] ?? null)) {
+                $batches[$row['migration']] = (int) $row['batch'];
+            }
+        }
+
+        $names = array_unique([...array_keys($this->migrationFiles()), ...array_keys($batches)]);
+        sort($names);
+
+        return array_map(
+            static fn(string $migration): array => ['migration' => $migration, 'batch' => $batches[$migration] ?? null],
+            $names,
+        );
+    }
+
+    /**
+     * Drops every table of the database and runs all migrations from scratch.
+     *
+     * @param (Closure(string, string, float): void)|null $report See run().
+     * @param (Closure(): bool)|null $shouldStop See run().
+     * @return list<string> The migrations that ran.
+     */
+    public function fresh(?Closure $report = null, ?Closure $shouldStop = null): array
+    {
+        $this->schema->dropAllTables();
+        $this->createMigrationsTable();
+
+        return $this->run($report, $shouldStop);
+    }
+
+    private function load(string $migration, string $file): Migration
+    {
+        $instance = require $file;
+
+        if (!$instance instanceof Migration) {
+            throw new \RuntimeException("Migration {$migration} must return a Migration instance");
+        }
+
+        $instance->setQueryBuilder($this->queryBuilder);
+        $instance->setSchema($this->schema);
+
+        return $instance;
     }
 
     /**

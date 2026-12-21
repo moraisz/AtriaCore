@@ -51,6 +51,32 @@ abstract class SchemaGrammar
         return "DROP TABLE IF EXISTS {$table}";
     }
 
+    /**
+     * Query listing every table of the current database in a `name` column.
+     */
+    abstract public function compileListTables(): string;
+
+    /**
+     * Statements that drop the given tables regardless of foreign keys between them.
+     *
+     * @param list<string> $tables
+     * @return list<string>
+     */
+    abstract public function compileDropAll(array $tables): array;
+
+    /**
+     * Whether compileDropAll() must run in a transaction (and therefore on one connection).
+     */
+    public function dropAllInTransaction(): bool
+    {
+        return true;
+    }
+
+    protected function quoteIdentifier(string $name): string
+    {
+        return '"' . str_replace('"', '""', $name) . '"';
+    }
+
     protected function compileColumn(ColumnDefinition $column): string
     {
         $sql = "{$column->name} {$this->type($column)}";

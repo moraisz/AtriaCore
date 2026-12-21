@@ -7,9 +7,9 @@ FROM composer:${COMPOSER_VERSION} AS composer
 
 FROM php:${PHP_VERSION}-cli
 
-# curl, sqlite3, mbstring and openssl ship with the official image.
+# curl, sqlite3, mbstring, openssl, posix and readline ship with the official image.
 COPY --from=mlocati/php-extension-installer /usr/bin/install-php-extensions /usr/local/bin/
-RUN install-php-extensions pgsql mysqli
+RUN install-php-extensions pgsql mysqli pcntl
 
 COPY --from=composer /usr/bin/composer /usr/bin/composer
 

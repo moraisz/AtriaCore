@@ -207,10 +207,93 @@ explicitly.
 `config/mercure.php`. `Response` can receive the manager from the router to support
 Mercure response behavior. Transport failures use the module's dedicated exception.
 
-## CLI and Go Extensions
+## CLI
 
-The Composer binary is `bin/atria`. Its current commands are migration execution and
-rollback, plus application-key generation.
+`bin/atria` runs commands through `Atria\Cli\CommandRunner`. Composer installs it as
+`vendor/bin/atria` in every application:
+
+```bash
+vendor/bin/atria list                         # from the app root or any subdirectory
+frankenphp php-cli vendor/bin/atria list      # FrankenPHP's embedded PHP and Go extensions
+```
+
+It loads the application's Composer autoloader and walks up from the current directory
+to the first one containing `config/` and `composer.json`, which it treats as the
+application root. Outside an application it exits with code 1 and says so. Applications
+may also ship their own short script, like Atria's `./atria`, that requires
+`vendor/autoload.php` and calls `App::handleCommand()`.
+
+| Command | Purpose |
+| --- | --- |
+| `list` (default) | Commands grouped by prefix |
+| `migrate:run` | Run pending migrations; Ctrl+C stops after the current one |
+| `migrate:rollback [--steps=N] [--all]` | Roll back the last batches |
+| `migrate:status` | Table of migrations, batches and Ran/Pending |
+| `migrate:fresh [--force]` | Drop every table and migrate again; asks for confirmation, and without a terminal (or with `-n`) runs only with `--force` |
+| `key:generate` | Print a new `APP_KEY` (only the key goes to stdout) |
+
+Every command accepts `-h/--help`, `-v/--verbose` (stack traces), `-n/--no-interaction`,
+`--ansi` and `--no-ansi`. Exit codes are 0 (success), 1 (failure), 2 (invalid usage or
+unknown command, with a "Did you mean" suggestion) and 130 (stopped by Ctrl+C).
+Configuration errors are reported as a message instead of a PHP fatal error.
+
+Applications add commands by listing their classes in `config/commands.php`:
+
+```php
+final class ReportCommand extends Command
+{
+    public function __construct(private readonly Mailer $mailer) {}   // resolved by the container
+
+    public static function name(): string { return 'report:send'; }
+    public static function description(): string { return 'Email the daily report'; }
+
+    public static function definition(): Definition
+    {
+        return new Definition(
+            [new Argument('date', 'Report day', default: 'today')],
+            [new Option('dry-run', 'Only print the report')],
+        );
+    }
+
+    public function handle(Input $input, Output $output): int
+    {
+        if ($input->hasOption('dry-run') || $this->prompt->confirm('Send it?', true)) {
+            $output->success('Report sent.');
+        }
+
+        return self::SUCCESS;
+    }
+}
+```
+
+Name, description and definition are static, so `list` and `--help` never build the
+command or its dependencies (no database connection just to print help). `Output` writes
+styled lines (`info`, `success`, `warning`, `error` to stderr) and tables; `Prompt` asks
+questions; `Signals` reports Ctrl+C through `$this->signals->interrupted()` so long
+commands can stop between steps.
+
+The CLI uses PHP extensions only when present, and works without them:
+
+| Extension | Used for |
+| --- | --- |
+| `readline` | Line editing and history in prompts (falls back to reading STDIN) |
+| `pcntl` | Ctrl+C handling: the first one asks the command to stop, a second one exits with 130 |
+| `mbstring` | Display width of accented and wide characters when aligning tables |
+
+Colors are used only when stdout is a terminal (`stream_isatty()`) and `NO_COLOR` is
+unset; prompts are skipped (defaults used) when STDIN is not a terminal.
+
+Migrations behind the commands: `Migrator::run()` and `rollback()` accept a progress
+callback and a stop check and return the migrations they handled; `status()` lists every
+migration with its batch; `fresh()` drops every table through `Schema::dropAllTables()`
+(PostgreSQL `DROP ... CASCADE`, MySQL with `FOREIGN_KEY_CHECKS` off, SQLite with foreign
+keys off) and migrates again. `Migrator` no longer prints anything itself.
+
+Upgrading to 2.0: the old space-separated names (`migrate run`, `migrate rollback 2`,
+`app_key generate`) became `migrate:run`, `migrate:rollback --steps=2` and
+`key:generate`; typing an old name suggests the new one.
+
+## Go Extensions
 
 `extensions/` contains Go sources used to build FrankenPHP extensions. Package resources
 under `resources/` provide supporting stubs and Vite integration assets. Changes in these

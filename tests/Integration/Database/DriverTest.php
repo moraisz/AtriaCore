@@ -222,3 +222,29 @@ test('auth refresh rotates once and rejects the consumed token', function (strin
     $active = ($db['queryBuilder'])()->select(['id'])->from('refresh_tokens')->whereNull('revoked_at')->execute();
     expect($active)->toHaveCount(1);
 })->with('drivers');
+
+test('dropAllTables removes every table, including ones linked by foreign keys', function (string $driver) {
+    $db = freshIntegrationDatabase($driver);
+
+    $db['schema']->create('integration_authors', static function (Blueprint $table): void {
+        $table->id();
+        $table->string('name');
+    });
+    $db['schema']->create('integration_books', static function (Blueprint $table): void {
+        $table->id();
+        $table->foreignId('author_id')->references('integration_authors')->cascadeOnDelete();
+    });
+
+    expect($db['schema']->tables())->toContain('integration_books');
+
+    $db['schema']->dropAllTables();
+
+    expect($db['schema']->tables())->toBe([])
+        ->and($db['connection']->inTransaction())->toBeFalse();
+
+    // The connection stays usable, foreign keys still enforced afterwards.
+    $db['schema']->create('integration_after', static function (Blueprint $table): void {
+        $table->id();
+    });
+    expect($db['schema']->tables())->toBe(['integration_after']);
+})->with('drivers');

@@ -1,0 +1,86 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Atria\Cli;
+
+use LogicException;
+
+/**
+ * Arguments and options a command accepts.
+ */
+final readonly class Definition
+{
+    /** @var array<string, Argument> */
+    public array $arguments;
+
+    /** @var array<string, Option> */
+    public array $options;
+
+    /**
+     * @param list<Argument> $arguments
+     * @param list<Option> $options
+     */
+    public function __construct(array $arguments = [], array $options = [])
+    {
+        $byName = [];
+        $optional = false;
+
+        foreach ($arguments as $argument) {
+            if ($argument->required && $optional) {
+                throw new LogicException("Required argument {$argument->name} cannot follow an optional one.");
+            }
+
+            $optional = $optional || !$argument->required;
+            $byName[$argument->name] = $argument;
+        }
+
+        $this->arguments = $byName;
+
+        $optionsByName = [];
+        foreach ($options as $option) {
+            $optionsByName[$option->name] = $option;
+        }
+
+        $this->options = $optionsByName;
+    }
+
+    /**
+     * The same definition with more options (e.g. the global ones).
+     *
+     * @param list<Option> $options
+     */
+    public function withOptions(array $options): self
+    {
+        return new self(array_values($this->arguments), [...array_values($this->options), ...$options]);
+    }
+
+    public function optionByShortcut(string $shortcut): ?Option
+    {
+        foreach ($this->options as $option) {
+            if ($option->shortcut === $shortcut) {
+                return $option;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Usage line, e.g. `migrate:rollback [options]` or `make:thing <name> [<path>]`.
+     */
+    public function usage(string $command): string
+    {
+        $parts = [$command];
+
+        if ($this->options !== []) {
+            $parts[] = '[options]';
+        }
+
+        foreach ($this->arguments as $argument) {
+            $parts[] = $argument->required ? "<{$argument->name}>" : "[<{$argument->name}>]";
+        }
+
+        return implode(' ', $parts);
+    }
+}

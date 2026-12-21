@@ -15,8 +15,9 @@ The configuration loader reads application-owned PHP files for the container, da
 FrankenPHP, Mercure, routes, auth, views, and Vite.
 
 The CLI entry point follows the same configuration model. `bin/atria` creates an `App`
-using the current project's `config/` directory and delegates commands to
-`App::handleCommand()`.
+using the current project's `config/` directory and calls `App::handleCommand()`, which
+configures the container for the CLI and hands the arguments to `Atria\Cli\CommandRunner`
+(see Built-in Modules › CLI).
 
 ## HTTP Request Flow
 

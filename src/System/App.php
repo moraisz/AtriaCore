@@ -6,12 +6,14 @@ namespace Atria\System;
 
 use Atria\Http\Request;
 use Atria\Http\HttpExceptionHandler;
-use Atria\Database\Migrator;
 use Atria\System\Container;
 use Atria\System\Config;
 use Atria\Http\Router;
 use Atria\Http\Session;
 use Atria\System\Contracts\WorkerRuntime;
+use Atria\Cli\Command;
+use Atria\Cli\Output;
+use Atria\Cli\CommandRunner;
 
 class App
 {
@@ -109,58 +111,44 @@ class App
         }
     }
 
-    public function handleCommand(): int
+    /**
+     * Runs an `atria` command from the command line arguments.
+     *
+     * @param list<string>|null $argv Defaults to $_SERVER['argv'].
+     * @param Output|null $output Defaults to STDOUT/STDERR; inject one to capture the output.
+     * @return int Exit code.
+     */
+    public function handleCommand(?array $argv = null, ?Output $output = null): int
     {
-        global $argv;
-
-        if (!isset($argv[1])) {
-            echo "No command provided\n";
-            return 1;
-        }
-
         $this->container = new Container();
+        $this->container->singleton(Container::class, fn() => $this->container);
 
-        $this->config = new Config($this->configPath);
-        $this->config->configureCli($this->container);
+        $output ??= new Output();
+        $this->container->singleton(Output::class, static fn(): Output => $output);
 
-        if ($argv[1] === 'migrate') {
-            $config = $this->config;
-            $migrator = $this->container->make(Migrator::class);
+        /** @var list<string> $arguments */
+        $arguments = $argv ?? $_SERVER['argv'] ?? [];
 
-            if (!$migrator instanceof Migrator) {
-                echo "Failed to create migrator\n";
-                return 1;
+        try {
+            $this->config = new Config($this->configPath);
+            $this->config->configureCli($this->container);
+
+            $terminal = $this->container->make(CommandRunner::class);
+
+            if (!$terminal instanceof CommandRunner) {
+                throw new \RuntimeException('Invalid terminal binding.');
+            }
+        } catch (\Throwable $e) {
+            // The application could not boot (missing environment, bad config): no command can run.
+            $output->error('Could not load the application configuration: ' . $e->getMessage());
+
+            if (in_array('-v', $arguments, true) || in_array('--verbose', $arguments, true)) {
+                $output->line($output->style($e->getTraceAsString(), 'dim'));
             }
 
-            if (isset($argv[2]) && $argv[2] === 'run') {
-                echo "Starting migrations...\n";
-                $migrator->run();
-                return 0;
-            }
-
-            if (isset($argv[2]) && $argv[2] === 'rollback') {
-                echo "Starting rollback migrations...\n";
-                $steps = (int) ($argv[3] ?? 1);
-                $migrator->rollback($steps);
-                return 0;
-            }
-
-            echo "Unknown migrate command...\n";
-            return 1;
+            return Command::FAILURE;
         }
 
-        if ($argv[1] === 'app_key') {
-            if (isset($argv[2]) && $argv[2] === 'generate') {
-                echo "Generate App Key...\n";
-                echo base64_encode(random_bytes(32)) . "\n";
-                return 0;
-            }
-
-            echo "Unknown app_key command...\n";
-            return 1;
-        }
-
-        echo "Unknown command: {$argv[1]}\n";
-        return 1;
+        return $terminal->run($arguments);
     }
 }

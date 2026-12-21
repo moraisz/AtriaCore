@@ -35,4 +35,26 @@ class MySqlSchemaGrammar extends SchemaGrammar
     {
         return 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4';
     }
+
+    public function compileListTables(): string
+    {
+        return "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'";
+    }
+
+    /**
+     * FOREIGN_KEY_CHECKS is per connection, hence dropAllInTransaction() pinning one.
+     */
+    public function compileDropAll(array $tables): array
+    {
+        return [
+            'SET FOREIGN_KEY_CHECKS = 0',
+            'DROP TABLE IF EXISTS ' . implode(', ', array_map($this->quoteIdentifier(...), $tables)),
+            'SET FOREIGN_KEY_CHECKS = 1',
+        ];
+    }
+
+    protected function quoteIdentifier(string $name): string
+    {
+        return '`' . str_replace('`', '``', $name) . '`';
+    }
 }

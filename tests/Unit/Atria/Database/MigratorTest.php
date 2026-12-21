@@ -26,11 +26,7 @@ test('run with no migration files', function () {
     $qb = new MockQueryBuilder();
     $migrator = new Migrator($qb, migratorSchema(), '/nonexistent/path/that/glob/returns/empty');
 
-    ob_start();
-    $migrator->run();
-    $output = ob_get_clean();
-
-    expect($output)->toContain('No migrations found');
+    expect($migrator->run())->toBe([]);
 });
 
 test('run skips already executed migrations', function () {
@@ -47,11 +43,7 @@ test('run skips already executed migrations', function () {
 
     $migrator = new Migrator($qb, migratorSchema(), $tmpDir);
 
-    ob_start();
-    $migrator->run();
-    $output = ob_get_clean();
-
-    expect($output)->toContain('All migrations are already executed');
+    expect($migrator->run())->toBe([]);
 
     array_map('unlink', glob($tmpDir . '/*.*') ?: []);
     rmdir($tmpDir);
@@ -68,12 +60,13 @@ test('run executes pending migrations', function () {
 
     $migrator = new Migrator($qb, migratorSchema(), $tmpDir);
 
-    ob_start();
-    $migrator->run();
-    $output = ob_get_clean();
+    $events = [];
+    $ran = $migrator->run(function (string $event, string $migration) use (&$events): void {
+        $events[] = "{$event} {$migration}";
+    });
 
-    expect($output)->toContain('Migrating: 0000_init');
-    expect($output)->toContain('Migrated: 0000_init');
+    expect($ran)->toBe(['0000_init'])
+        ->and($events)->toBe(['migrating 0000_init', 'migrated 0000_init']);
 
     $insertCalls = array_values(array_filter($qb->log, fn($e) => $e['method'] === 'insertInto'));
     expect($insertCalls)->toHaveCount(1);
@@ -90,11 +83,7 @@ test('rollback with nothing to roll back', function () {
 
     $migrator = new Migrator($qb, migratorSchema(), '/fake/path');
 
-    ob_start();
-    $migrator->rollback(1);
-    $output = ob_get_clean();
-
-    expect($output)->toContain('Nothing to rollback');
+    expect($migrator->rollback(1))->toBe([]);
 });
 
 test('rollback executes down on latest batch', function () {
@@ -113,12 +102,13 @@ test('rollback executes down on latest batch', function () {
 
     $migrator = new Migrator($qb, migratorSchema(), $tmpDir);
 
-    ob_start();
-    $migrator->rollback(1);
-    $output = ob_get_clean();
+    $events = [];
+    $rolledBack = $migrator->rollback(1, function (string $event, string $migration) use (&$events): void {
+        $events[] = "{$event} {$migration}";
+    });
 
-    expect($output)->toContain('Rolling back: 0001_users');
-    expect($output)->toContain('Rolled back: 0001_users');
+    expect($rolledBack)->toBe(['0001_users'])
+        ->and($events)->toBe(['rolling back 0001_users', 'rolled back 0001_users']);
 
     $dropCalls = array_values(array_filter($qb->log, fn($e) => $e['method'] === 'dropTable'));
     expect($dropCalls)->toHaveCount(1);
@@ -150,9 +140,7 @@ test('run sets query builder on migration instance before calling up', function 
 
     $migrator = new Migrator($qb, migratorSchema(), $tmpDir);
 
-    ob_start();
     $migrator->run();
-    ob_end_clean();
 
     $createCalls = array_values(array_filter($qb->log, fn($e) => $e['method'] === 'createTable' && $e['table'] !== 'migrations'));
     expect($createCalls)->toHaveCount(1);
@@ -173,9 +161,7 @@ test('run calculates next batch correctly', function () {
 
     $migrator = new Migrator($qb, migratorSchema(), $tmpDir);
 
-    ob_start();
     $migrator->run();
-    ob_end_clean();
 
     $insertValues = array_values(array_filter($qb->log, fn($e) => $e['method'] === 'values'));
     expect($insertValues)->toHaveCount(1);
@@ -199,12 +185,7 @@ test('run executes pending migrations across multiple directories', function () 
 
     $migrator = new Migrator($qb, migratorSchema(), [$firstDir, $secondDir]);
 
-    ob_start();
-    $migrator->run();
-    $output = ob_get_clean();
-
-    expect($output)->toContain('Migrating: 0000_first')
-        ->and($output)->toContain('Migrating: 0001_second');
+    expect($migrator->run())->toBe(['0000_first', '0001_second']);
 
     $createCalls = array_values(array_filter($qb->log, fn($e) => $e['method'] === 'createTable' && $e['table'] !== 'migrations'));
     expect($createCalls)->toHaveCount(2);
@@ -231,11 +212,7 @@ test('rollback resolves migration files across multiple directories', function (
 
     $migrator = new Migrator($qb, migratorSchema(), [$firstDir, $secondDir]);
 
-    ob_start();
-    $migrator->rollback(1);
-    $output = ob_get_clean();
-
-    expect($output)->toContain('Rolling back: 0001_second');
+    expect($migrator->rollback(1))->toBe(['0001_second']);
 
     $dropCalls = array_values(array_filter($qb->log, fn($e) => $e['method'] === 'dropTable'));
     expect($dropCalls)->toHaveCount(1);
@@ -244,4 +221,51 @@ test('rollback resolves migration files across multiple directories', function (
     array_map('unlink', glob($secondDir . '/*.*') ?: []);
     rmdir($firstDir);
     rmdir($secondDir);
+});
+
+test('run stops before the next migration when asked to', function () {
+    $qb = new MockQueryBuilder();
+    $qb->setReturnRows([]);
+
+    $tmpDir = sys_get_temp_dir() . '/atria-core_migrator_test_' . uniqid();
+    mkdir($tmpDir);
+    foreach (['0000_a', '0001_b', '0002_c'] as $name) {
+        file_put_contents($tmpDir . "/{$name}.php", '<?php return new class extends \Atria\Database\AbstractClasses\Migration { public function up(): void {} public function down(): void {} };');
+    }
+
+    $migrator = new Migrator($qb, migratorSchema(), $tmpDir);
+    $checks = 0;
+    $ran = $migrator->run(shouldStop: function () use (&$checks): bool {
+        return ++$checks > 2;
+    });
+
+    expect($ran)->toBe(['0000_a', '0001_b']);
+
+    array_map('unlink', glob($tmpDir . '/*.*') ?: []);
+    rmdir($tmpDir);
+});
+
+test('status lists pending, ran and orphaned migrations in order', function () {
+    $qb = new MockQueryBuilder();
+    $qb->setReturnRows([
+        ['migration' => '0000_a', 'batch' => 1],
+        ['migration' => '0009_gone', 'batch' => 2],
+    ]);
+
+    $tmpDir = sys_get_temp_dir() . '/atria-core_migrator_test_' . uniqid();
+    mkdir($tmpDir);
+    foreach (['0000_a', '0001_b'] as $name) {
+        file_put_contents($tmpDir . "/{$name}.php", '<?php return new class extends \Atria\Database\AbstractClasses\Migration { public function up(): void {} public function down(): void {} };');
+    }
+
+    $migrator = new Migrator($qb, migratorSchema(), $tmpDir);
+
+    expect($migrator->status())->toBe([
+        ['migration' => '0000_a', 'batch' => 1],
+        ['migration' => '0001_b', 'batch' => null],
+        ['migration' => '0009_gone', 'batch' => 2],
+    ]);
+
+    array_map('unlink', glob($tmpDir . '/*.*') ?: []);
+    rmdir($tmpDir);
 });
