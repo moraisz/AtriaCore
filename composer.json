@@ -15,7 +15,7 @@
         "ext-pgsql": "Required by the pgsql database driver.",
         "ext-mysqli": "Required by the mysql and mariadb database drivers.",
         "ext-sqlite3": "Required by the sqlite database driver.",
-        "ext-curl": "Required by Atria\\Http\\Client\\HttpClient."
+        "ext-curl": "Required by HttpClient."
     },
     "autoload": {
         "psr-4": {
