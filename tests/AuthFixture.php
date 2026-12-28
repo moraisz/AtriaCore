@@ -12,6 +12,8 @@ use Atria\Http\Request;
 use Atria\Http\Response;
 use Atria\Modules\Auth\AuthConfig;
 use Atria\Modules\Auth\AuthManager;
+use Atria\Modules\Auth\Exceptions\InvalidCredentialsException;
+use Atria\Modules\Auth\Exceptions\TooManyAttemptsException;
 use Atria\Modules\Auth\PasswordHasher;
 
 /**
@@ -63,17 +65,47 @@ final class AuthFixture
     }
 
     /** Enters with the user of addUser() and returns the token the browser receives. */
-    public function enter(string $email = 'ana@example.com', string $password = 'secret', ?string $userAgent = null): string
-    {
+    public function enter(
+        string $email = 'ana@example.com',
+        string $password = 'secret',
+        ?string $userAgent = null,
+        string $ip = '192.0.2.1',
+    ): string {
         $response = new Response();
         $this->manager->attempt(
-            self::request(server: $userAgent === null ? [] : ['HTTP_USER_AGENT' => $userAgent]),
+            self::request(server: ['REMOTE_ADDR' => $ip] + ($userAgent === null ? [] : ['HTTP_USER_AGENT' => $userAgent])),
             $response,
             $email,
             $password,
         );
 
         return self::token($response);
+    }
+
+    /** Tries a wrong password that many times; each one must be checked and refused. */
+    public function fail(int $times, string $email = 'ana@example.com', string $ip = '192.0.2.1'): void
+    {
+        for ($count = 1; $count <= $times; $count++) {
+            try {
+                $this->enter($email, 'wrong', ip: $ip);
+            } catch (InvalidCredentialsException) {
+                continue;
+            }
+
+            throw new LogicException('The wrong password was accepted.');
+        }
+    }
+
+    /** The refusal of an attempt with the right password, or null when it enters. */
+    public function refusal(string $email = 'ana@example.com', string $ip = '192.0.2.1'): ?TooManyAttemptsException
+    {
+        try {
+            $this->enter($email, ip: $ip);
+        } catch (TooManyAttemptsException $refusal) {
+            return $refusal;
+        }
+
+        return null;
     }
 
     /** The user id the token authenticates, or null. */

@@ -6,6 +6,7 @@ use Atria\Http\Exceptions\RouteDispatchException;
 use Atria\Http\HttpExceptionHandler;
 use Atria\Http\Exceptions\HttpException;
 use Atria\Http\Request;
+use Atria\Modules\Auth\Exceptions\TooManyAttemptsException;
 use Atria\Modules\Mercure\Exceptions\MercureTransportException;
 
 function exceptionHandlerRequest(string $method, string $path, bool $json = false, ?string $referer = null): Request
@@ -49,6 +50,24 @@ test('form http exception stores flash error and redirects back to form', functi
     expect($response->getStatusCode())->toBe(302);
     expect($response->getHeader('Location'))->toBe('/login');
     expect($_SESSION['error'])->toBe('Invalid credentials.');
+});
+
+test('too many attempts answer 429 with Retry-After, and a form returns with the message', function () {
+    unset($_SESSION['error']);
+    $exception = new TooManyAttemptsException(890);
+
+    $json = exceptionHandler()->handle($exception, exceptionHandlerRequest('POST', '/login', true));
+
+    expect($json->getStatusCode())->toBe(429)
+        ->and($json->getHeader('Retry-After'))->toBe('890')
+        ->and($_SESSION['error'] ?? null)->toBeNull();
+
+    // On a redirect the header would delay the page with the message
+    $form = exceptionHandler()->handle($exception, exceptionHandlerRequest('POST', '/login'));
+
+    expect($form->getHeader('Location'))->toBe('/login')
+        ->and($form->getHeader('Retry-After'))->toBeNull()
+        ->and($_SESSION['error'])->toBe('Too many attempts. Try again in 15 minutes.');
 });
 
 test('logout form error redirects to the referring page instead of GET logout', function () {

@@ -14,7 +14,8 @@ test('an empty configuration has safe defaults', function () {
         ->and($config->redirectAuthenticatedTo)->toBe('/')
         ->and($config->loginIdleSeconds)->toBe(604800)
         ->and($config->loginMaxSeconds)->toBe(2592000)
-        ->and($config->passwordMinLength)->toBe(12);
+        ->and($config->passwordMinLength)->toBe(12)
+        ->and([$config->attemptsPerEmail, $config->attemptsPerIp, $config->attemptsWindow])->toBe([5, 50, 900]);
 });
 
 test('an option from 1.x is refused by name, with what to do about it', function (array $options, string $name) {
@@ -81,4 +82,20 @@ test('an invalid minimum password length is refused', function (mixed $password,
     'invalid environment value' => [['min_length' => false], 'Auth config password.min_length must be an integer.'],
     'zero' => [['min_length' => 0], 'Auth config password.min_length must be from 1 to 72.'],
     'more than bcrypt reads' => [['min_length' => 73], 'Auth config password.min_length must be from 1 to 72.'],
+]);
+
+test('the attempt limits are configurable', function () {
+    $config = AuthConfig::fromArray(['attempts' => ['per_email' => 3, 'per_ip' => 30, 'window' => 60]]);
+
+    expect([$config->attemptsPerEmail, $config->attemptsPerIp, $config->attemptsWindow])->toBe([3, 30, 60]);
+});
+
+test('an invalid attempt limit is refused', function (string $option, mixed $value, string $message) {
+    expect(fn() => AuthConfig::fromArray(['attempts' => [$option => $value]]))
+        ->toThrow(InvalidArgumentException::class, $message);
+})->with(['per_email', 'per_ip', 'window'])->with([
+    'zero' => [0, 'must be above zero.'],
+    'negative' => [-1, 'must be above zero.'],
+    'text' => ['5', 'must be an integer.'],
+    'null' => [null, 'must be an integer.'],
 ]);

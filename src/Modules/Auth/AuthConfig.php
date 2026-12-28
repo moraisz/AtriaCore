@@ -28,6 +28,9 @@ final class AuthConfig
         public readonly int $loginIdleSeconds = 7 * 86400,
         public readonly int $loginMaxSeconds = 30 * 86400,
         public readonly int $passwordMinLength = 12,
+        public readonly int $attemptsPerEmail = 5,
+        public readonly int $attemptsPerIp = 50,
+        public readonly int $attemptsWindow = 900,
     ) {
         if ($this->loginCookie === '') {
             throw new InvalidArgumentException('Auth login cookie name must be non-empty.');
@@ -56,6 +59,10 @@ final class AuthConfig
                 'Auth config password.min_length must be from 1 to ' . PasswordRule::MAX_BYTES . '.',
             );
         }
+
+        if (min($this->attemptsPerEmail, $this->attemptsPerIp, $this->attemptsWindow) < 1) {
+            throw new InvalidArgumentException('Auth config attempts.per_email, per_ip and window must be above zero.');
+        }
     }
 
     /**
@@ -68,6 +75,7 @@ final class AuthConfig
         $cookies = self::section($config, 'cookies');
         $login = self::section($config, 'login');
         $password = self::section($config, 'password');
+        $attempts = self::section($config, 'attempts');
         $defaults = new self();
 
         return new self(
@@ -85,6 +93,9 @@ final class AuthConfig
             loginIdleSeconds: self::intValue($login, 'login', 'idle_seconds', $defaults->loginIdleSeconds),
             loginMaxSeconds: self::intValue($login, 'login', 'max_seconds', $defaults->loginMaxSeconds),
             passwordMinLength: self::intValue($password, 'password', 'min_length', $defaults->passwordMinLength),
+            attemptsPerEmail: self::intValue($attempts, 'attempts', 'per_email', $defaults->attemptsPerEmail),
+            attemptsPerIp: self::intValue($attempts, 'attempts', 'per_ip', $defaults->attemptsPerIp),
+            attemptsWindow: self::intValue($attempts, 'attempts', 'window', $defaults->attemptsWindow),
         );
     }
 

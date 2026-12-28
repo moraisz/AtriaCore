@@ -8,8 +8,11 @@ use Atria\Http\Exceptions\HttpException;
 
 class AuthenticationException extends HttpException
 {
-    public function __construct(string $message, int $statusCode = 401)
+    /**
+     * @param array<string, string> $headers
+     */
+    public function __construct(string $message, int $statusCode = 401, array $headers = [])
     {
-        parent::__construct($message, $statusCode);
+        parent::__construct($message, $statusCode, $headers);
     }
 }

@@ -7,7 +7,13 @@ use Atria\Async\EventLoop;
 use Atria\Database\AbstractClasses\PooledConnection;
 use Atria\Database\Connections\MySqlConnection;
 use Atria\Database\Connections\PgSqlConnection;
+use Atria\Database\Drivers;
 use Atria\Database\Exceptions\QueryException;
+use Atria\Database\Migrator;
+use Atria\Database\Schema\Schema;
+use Atria\Modules\Auth\AuthConfig;
+use Atria\Modules\Auth\Exceptions\InvalidCredentialsException;
+use Atria\Modules\Auth\Exceptions\TooManyAttemptsException;
 
 /*
  * Concurrent queries on the pooled drivers. Runs with the same
@@ -208,3 +214,52 @@ test('reset closes connections left mid-query and keeps the pool usable', functi
 
     expect($db->execute('SELECT 1 AS one', [])->rows)->toBe([['one' => 1]]);
 })->with('pooled drivers');
+
+test('parallel login attempts do not pass the limits', function (string $driver, Closure $email, int $limit) {
+    $db = concurrencyConnection($driver, ['pool_size' => 20]);
+    $resolved = Drivers::resolve($driver);
+    assert($resolved !== null);
+    $queryBuilder = static fn() => new $resolved['query_builder']($db);
+    $schema = new Schema($db, new $resolved['schema_grammar']());
+    foreach (['login_attempts', 'logins', 'refresh_tokens', 'users', 'migrations'] as $table) {
+        $schema->drop($table);
+    }
+    new Migrator($queryBuilder(), $schema, dirname(__DIR__, 3) . '/src/Modules/Auth/Migrations')->run();
+
+    $hasher = new CountingHasher();
+    $auth = new AuthFixture($hasher, $queryBuilder, new AuthConfig(attemptsPerIp: 10));
+    // Expired rows, which the parallel attempts compete to delete
+    $auth->fail(5, 'old@example.com');
+    $auth->now += 900;
+    $hasher->checks = 0;
+    // One slot is left, and all of them see it free
+    for ($number = 1; $number < $limit; $number++) {
+        $auth->fail(1, $email($number));
+    }
+
+    // Open the whole pool first, or the attempts run one by one while it connects
+    Async::concurrently(...array_fill(0, 20, fn() => $db->execute(sleepQuery($driver), [0.2])));
+
+    $refused = array_sum(Async::concurrently(...array_map(
+        static fn(int $number): Closure => static function () use ($auth, $email, $number): int {
+            try {
+                $auth->enter($email($number), 'wrong');
+            } catch (InvalidCredentialsException) {
+                return 0;
+            } catch (TooManyAttemptsException) {
+                return 1;
+            }
+
+            return 0;
+        },
+        range(101, 120),
+    )));
+
+    expect($hasher->checks)->toBeLessThanOrEqual($limit)
+        ->and($refused)->toBe(20 - ($hasher->checks - ($limit - 1)))
+        // Each checked attempt left its two rows, the refused ones none
+        ->and($auth->query()->select(['id'])->from('login_attempts')->execute())->toHaveCount(2 * $hasher->checks);
+})->with('pooled drivers')->with([
+    'same email and IP' => [static fn(int $number): string => 'ana@example.com', 5],
+    'same IP' => [static fn(int $number): string => "user{$number}@example.com", 10],
+]);

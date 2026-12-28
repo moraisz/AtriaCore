@@ -210,6 +210,11 @@ return [
     'password' => [
         'min_length' => 12,
     ],
+    'attempts' => [
+        'per_email' => 5, // per email and IP
+        'per_ip' => 50,
+        'window' => 900,  // seconds
+    ],
 ];
 ```
 
@@ -226,7 +231,7 @@ ones. All its dates are in UTC, whatever the time zone of PHP or of the database
 
 | `AuthManager` method | Purpose |
 | --- | --- |
-| `attempt($request, $response, $email, $password)` | Checks the credentials and creates a login; throws `InvalidCredentialsException`. |
+| `attempt($request, $response, $email, $password)` | Checks the credentials and creates a login; throws `InvalidCredentialsException` or `TooManyAttemptsException`. |
 | `register($name, $email, $password)` | Creates a user, without a login, and returns its principal; throws an `HttpException` 422 with a message for the visitor. |
 | `login($principal, $request, $response)` | Creates a login for a user the application already verified, such as after a registration. |
 | `authenticate($request)` | Returns the `AuthenticatedPrincipal` of the request, or `null`. |
@@ -243,7 +248,25 @@ attributes. Without a valid login it redirects clients that accept HTML and answ
 JSON to the others. `GuestMiddleware` redirects users who already have a login. Only routes
 with one of these middlewares query the database for the login.
 
-The tables are always `users` and `logins`. An application adds columns to `users` with its
+Password checks are limited to 5 failures per email and IP and 50 per IP in 15 minutes.
+Above that the password is not checked: `TooManyAttemptsException` answers 429 with
+`Retry-After`, and a form returns to its page with a message that says how long to wait.
+Entering clears the failures of the email and IP. The `attempts` options change the limits;
+all of them are integers above zero.
+
+Every spelling of an email that the database matches to the same account, such as one without
+accents in MySQL, shares one limit. An IPv6 client is counted by its /64 prefix, because it
+usually owns all those addresses; an IPv4-mapped IPv6 address counts as its IPv4.
+`Request::getClientIp()` still returns the full address.
+
+The `login_attempts` table stores only SHA-256 hashes of the email and IP (or prefix), and later attempts
+delete the expired rows. Do not call `attempt()` inside a transaction: parallel attempts would
+not see it, and a rollback would forget it. Behind a proxy, the limits need its address in the
+trusted proxies, or all visitors share the IP of the proxy. To show the message in another
+language, catch the exception and throw a new one with the same `retryAfter`; `minutes()` has
+the wait rounded up.
+
+The tables are always `users`, `logins` and `login_attempts`. An application adds columns to `users` with its
 own migrations.
 
 Upgrading to 2.0:

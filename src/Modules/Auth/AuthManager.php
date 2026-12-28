@@ -12,6 +12,7 @@ use Atria\Http\Request;
 use Atria\Http\Response;
 use Atria\Modules\Auth\Data\AuthenticatedPrincipal;
 use Atria\Modules\Auth\Exceptions\InvalidCredentialsException;
+use Atria\Modules\Auth\Exceptions\TooManyAttemptsException;
 
 /**
  * Identifies users by a random token in one cookie. The `logins` table has a row
@@ -24,6 +25,8 @@ final class AuthManager
     private const int EMAIL_LENGTH = 100;
     private const int NAME_LENGTH = 100;
 
+    private readonly AttemptLimiter $attemptLimiter;
+
     /**
      * @param Closure(): QueryBuilder $queryBuilderResolver
      * @param (Closure(): int)|null $clock Current Unix time; time() by default.
@@ -33,12 +36,15 @@ final class AuthManager
         private AuthConfig $config,
         private PasswordHasher $passwordHasher = new PasswordHasher(),
         private ?Closure $clock = null,
-    ) {}
+    ) {
+        $this->attemptLimiter = new AttemptLimiter($queryBuilderResolver, $config);
+    }
 
     /**
      * Checks the credentials and creates a login, whose cookie goes in the response.
      *
      * @throws InvalidCredentialsException
+     * @throws TooManyAttemptsException
      */
     public function attempt(
         Request $request,
@@ -57,7 +63,11 @@ final class AuthManager
 
         // Without a user the password is checked all the same, so the response
         // time does not tell whether the email has an account
-        $valid = $this->passwordHasher->verify(
+        // The stored email counts for the limits, because the collation of the database
+        // may match other spellings, and each one would have a limit of its own
+        $valid = $this->checkPassword(
+            $request,
+            is_string($row['email'] ?? null) ? $row['email'] : $email,
             $password,
             $storedHash !== '' ? $storedHash : PasswordHasher::UNKNOWN_USER_HASH,
         );
@@ -220,6 +230,28 @@ final class AuthManager
     public function redirectAuthenticatedTo(): string
     {
         return $this->config->redirectAuthenticatedTo;
+    }
+
+    /**
+     * Every password a request sends is checked here, so that all of them count for the
+     * same limits.
+     *
+     * @param string $email As stored in the database, when the account exists.
+     * @throws TooManyAttemptsException
+     */
+    private function checkPassword(
+        Request $request,
+        string $email,
+        #[\SensitiveParameter]
+        string $password,
+        string $storedHash,
+    ): bool {
+        return $this->attemptLimiter->check(
+            $email,
+            $request->getClientIp(),
+            $this->now(),
+            fn(): bool => $this->passwordHasher->verify($password, $storedHash),
+        );
     }
 
     private function queryBuilder(): QueryBuilder

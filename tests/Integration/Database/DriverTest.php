@@ -12,6 +12,7 @@ use Atria\Database\Migrator;
 use Atria\Database\Schema\Blueprint;
 use Atria\Database\Schema\Schema;
 use Atria\Http\Exceptions\HttpException;
+use Atria\Modules\Auth\Exceptions\TooManyAttemptsException;
 
 /*
  * Runs against real databases. SQLite always runs in memory; PostgreSQL and
@@ -87,7 +88,7 @@ function freshIntegrationDatabase(string $driver): array
         test()->markTestSkipped("{$driver}: DB_TEST_*_HOST is not set or the PHP extension is missing");
     }
 
-    foreach (['logins', 'refresh_tokens', 'users', 'integration_items', 'migrations'] as $table) {
+    foreach (['login_attempts', 'logins', 'refresh_tokens', 'users', 'integration_items', 'migrations'] as $table) {
         $db['schema']->drop($table);
     }
 
@@ -169,15 +170,16 @@ test('migrator runs and rolls back the auth migrations', function (string $drive
         '0000_00_00_000000_create_users_table',
         '0000_00_00_000001_create_refresh_tokens_table',
         '0000_00_00_000002_create_logins_table',
+        '0000_00_00_000003_create_login_attempts_table',
     ]);
-    expect($db['schema']->tables())->toContain('logins')->not->toContain('refresh_tokens');
+    expect($db['schema']->tables())->toContain('logins')->toContain('login_attempts')->not->toContain('refresh_tokens');
 
     ob_start();
     $migrator->rollback();
     ob_end_clean();
 
     expect(($db['queryBuilder'])()->select(['migration'])->from('migrations')->execute())->toBe([]);
-    expect($db['schema']->tables())->not->toContain('logins')->not->toContain('refresh_tokens')->not->toContain('users');
+    expect($db['schema']->tables())->not->toContain('logins')->not->toContain('login_attempts')->not->toContain('refresh_tokens')->not->toContain('users');
 })->with('drivers');
 
 test('a database with the auth migrations of 1.0.0 migrates and keeps its users', function (string $driver) {
@@ -205,7 +207,7 @@ test('a database with the auth migrations of 1.0.0 migrates and keeps its users'
 
     $ran = new Migrator(($db['queryBuilder'])(), $db['schema'], $migrations)->run();
 
-    expect($ran)->toBe(['0000_00_00_000002_create_logins_table'])
+    expect($ran)->toBe(['0000_00_00_000002_create_logins_table', '0000_00_00_000003_create_login_attempts_table'])
         ->and($db['schema']->tables())->not->toContain('refresh_tokens')
         ->and($auth->userIdFor($auth->enter()))->toBe($userId);
 })->with('drivers');
@@ -232,6 +234,45 @@ test('logins authenticate, record their use, expire and end with their user', fu
     expect($auth->userIdFor($current))->toBeNull()
         ->and($auth->query()->select(['id'])->from('logins')->execute())->toBe([]);
 })->with('drivers');
+
+test('failed attempts block, expire and are cleared by an entry', function (string $driver) {
+    $db = freshIntegrationDatabase($driver);
+    new Migrator(($db['queryBuilder'])(), $db['schema'], dirname(__DIR__, 3) . '/src/Modules/Auth/Migrations')->run();
+    $auth = new AuthFixture(new CountingHasher(), $db['queryBuilder']);
+    $auth->addUser();
+
+    $auth->fail(1);
+    $auth->now += 100;
+    $auth->fail(4);
+    expect($auth->refusal()?->retryAfter)->toBe(800)
+        ->and($auth->enter(ip: '192.0.2.2'))->not->toBe('');
+
+    $auth->now += 800;
+    expect($auth->enter())->not->toBe('');
+
+    // Only the 4 failures of the IP still in the window are left
+    expect($auth->query()->select(['id'])->from('login_attempts')->execute())->toHaveCount(4);
+})->with('drivers');
+
+test('every spelling of an email that the database matches shares its limit', function (string $driver, ?string $collation, string $variant) {
+    $db = freshIntegrationDatabase($driver);
+    new Migrator(($db['queryBuilder'])(), $db['schema'], dirname(__DIR__, 3) . '/src/Modules/Auth/Migrations')->run();
+    if ($collation !== null) {
+        $db['connection']->execute("ALTER TABLE users MODIFY email VARCHAR(100) CHARACTER SET utf8mb4 COLLATE {$collation} NOT NULL", []);
+    }
+    $auth = new AuthFixture(new CountingHasher(), $db['queryBuilder']);
+    $userId = $auth->addUser();
+    expect($auth->userIdFor($auth->enter($variant)))->toBe($userId);
+
+    $auth->fail(3, $variant);
+    $auth->fail(2);
+
+    expect($auth->refusal($variant))->toBeInstanceOf(TooManyAttemptsException::class)
+        ->and($auth->refusal())->toBeInstanceOf(TooManyAttemptsException::class);
+})->with([
+    'accent, default collation' => ['mysql', null, 'ána@example.com'],
+    'trailing space, padded collation' => ['mysql', 'utf8mb4_unicode_ci', 'ana@example.com '],
+]);
 
 test('any User-Agent header can enter', function (string $driver, string $userAgent, string $stored) {
     $db = freshIntegrationDatabase($driver);
