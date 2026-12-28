@@ -21,6 +21,7 @@ use Atria\Cli\Commands\MigrateFreshCommand;
 use Atria\Cli\Commands\MigrateRollbackCommand;
 use Atria\Cli\Commands\MigrateRunCommand;
 use Atria\Cli\Commands\MigrateStatusCommand;
+use Atria\Cli\Commands\TlsTrustCommand;
 use Atria\Cli\Output;
 use Atria\Cli\CommandRunner;
 use Atria\Modules\Auth\AuthConfig;
@@ -110,7 +111,13 @@ class Config
             MigrateRollbackCommand::class,
             MigrateStatusCommand::class,
             MigrateFreshCommand::class,
+            TlsTrustCommand::class,
         ];
+
+        $container->bind(
+            TlsTrustCommand::class,
+            fn(): TlsTrustCommand => new TlsTrustCommand(dirname($this->configPath)),
+        );
 
         if (is_file($this->commandsConfigPath)) {
             /** @var list<class-string<Command>> $appCommands */
