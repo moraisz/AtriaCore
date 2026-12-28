@@ -26,19 +26,21 @@ For each request, the runtime follows this sequence:
 
 1. Build an `Atria\Http\Request` from PHP globals.
 2. Match the request method and path against registered routes.
-3. Send the Early Hints, when they are on and the request qualifies.
-4. Resolve route middleware and the controller through the container.
-5. Execute middleware around the route callback.
-6. Send the resulting `Atria\Http\Response`.
-7. Route any exception through `HttpExceptionHandler`.
-8. Close the session, if the request opened one, and release request-scoped state in a
+3. Answer 403 when the request changes state and comes from another site
+   (see Built-in Modules › CSRF).
+4. Send the Early Hints, when they are on and the request qualifies.
+5. Resolve route middleware and the controller through the container.
+6. Execute middleware around the route callback.
+7. Send the resulting `Atria\Http\Response`.
+8. Route any exception through `HttpExceptionHandler`.
+9. Close the session, if the request opened one, and release request-scoped state in a
    `finally` block.
 
 ## Sessions
 
 The PHP session starts lazily. `Atria\Http\Session` opens it on the first `get()`,
-`put()`, `pull()` or `forget()`; CSRF tokens and the exception handler's flash message go
-through it. Requests that never touch the session create no session file, send no
+`put()`, `pull()` or `forget()`; the exception handler's flash message goes through it.
+Requests that never touch the session create no session file, send no
 cookie and take no session lock. Starting the session on every request made each
 cookie-less request (APIs, health checks, first visits, and every request over plain HTTP
 while `session.cookie_secure` is on) write a new file, and PHP's session GC then scanned

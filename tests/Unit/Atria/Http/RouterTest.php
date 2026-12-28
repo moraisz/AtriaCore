@@ -9,7 +9,6 @@ use Atria\Http\Exceptions\RouteDispatchException;
 use Atria\System\Container;
 use Atria\Http\AbstractClasses\Controller;
 use Atria\Http\AbstractClasses\Middleware;
-use Atria\Modules\Csrf\CsrfManager;
 use Atria\Modules\Vite\ViteConfig;
 use Atria\Modules\Vite\ViteManager;
 use Atria\Modules\View\ViewConfig;
@@ -63,7 +62,6 @@ function routerTestViewManager(): ViewManager
 {
     return new ViewManager(
         new ViewConfig(__DIR__ . '/../../../app/Views'),
-        new CsrfManager(),
         new ViteManager(new ViteConfig([], '/', sys_get_temp_dir())),
     );
 }
