@@ -5,251 +5,168 @@ declare(strict_types=1);
 namespace Atria\Modules\Auth;
 
 use Closure;
-use Atria\Modules\Auth\Exceptions\InvalidAccessTokenException;
-use Atria\Modules\Auth\Exceptions\InvalidCredentialsException;
-use Atria\Modules\Auth\Exceptions\InvalidRefreshTokenException;
-use Atria\Modules\Auth\Exceptions\RefreshTokenExpiredException;
-use Atria\Modules\Auth\Services\AuthTokenService;
-use Atria\Modules\Auth\Data\AuthenticatedPrincipal;
-use Atria\Http\Response;
 use Atria\Database\Contracts\QueryBuilder;
+use Atria\Http\Request;
+use Atria\Http\Response;
+use Atria\Modules\Auth\Data\AuthenticatedPrincipal;
+use Atria\Modules\Auth\Exceptions\InvalidCredentialsException;
 
+/**
+ * Identifies users by a random token in one cookie. The `logins` table has a row
+ * per active login, with only the hash of its token; deleting the row revokes the
+ * login from the next request on. Dates are stored in UTC.
+ */
 final class AuthManager
 {
-    /** @param Closure(): QueryBuilder $queryBuilderResolver */
+    private const int IDLE_SECONDS = 7 * 86400;
+    private const int MAX_SECONDS = 30 * 86400;
+    private const int LAST_USE_INTERVAL_SECONDS = 300;
+    private const int USER_AGENT_LENGTH = 255;
+
+    /**
+     * @param Closure(): QueryBuilder $queryBuilderResolver
+     * @param (Closure(): int)|null $clock Current Unix time; time() by default.
+     */
     public function __construct(
         private Closure $queryBuilderResolver,
-        private AuthTokenService $tokenService,
         private AuthConfig $config,
+        private PasswordHasher $passwordHasher = new PasswordHasher(),
+        private ?Closure $clock = null,
     ) {}
 
     /**
-     * @return array{user: AuthenticatedPrincipal, access_token: string, refresh_token: string, refresh_token_hash: string, access_expires_at: int, refresh_expires_at: int}
+     * Checks the credentials and creates a login, whose cookie goes in the response.
+     *
+     * @throws InvalidCredentialsException
      */
-    public function attempt(string $email, string $password, string $deviceInfo = 'unknown'): array
-    {
+    public function attempt(
+        Request $request,
+        Response $response,
+        string $email,
+        #[\SensitiveParameter]
+        string $password,
+    ): AuthenticatedPrincipal {
         $row = $this->queryBuilder()
             ->select(['id', 'name', 'email', 'password_hash'])
             ->from($this->config->usersTable)
             ->where('email', '=', $email)
             ->first();
 
-        $storedPassword = is_string($row['password_hash'] ?? null) ? $row['password_hash'] : '';
+        $storedHash = is_string($row['password_hash'] ?? null) ? $row['password_hash'] : '';
 
-        if ($row === null || $storedPassword === '' || !password_verify($password, $storedPassword)) {
+        // Without a user the password is checked all the same, so the response
+        // time does not tell whether the email has an account
+        $valid = $this->passwordHasher->verify(
+            $password,
+            $storedHash !== '' ? $storedHash : PasswordHasher::UNKNOWN_USER_HASH,
+        );
+        $user = $row !== null ? $this->principalFromRow($row) : null;
+
+        if (!$valid || $storedHash === '' || $user === null) {
             throw new InvalidCredentialsException();
         }
 
-        $user = $this->authenticatedUserFromRow($row);
-        $tokens = $this->issuePairForUser($user, $deviceInfo);
+        if ($this->passwordHasher->needsRehash($storedHash)) {
+            // The old hash in the condition keeps a password changed meanwhile
+            $this->queryBuilder()
+                ->update($this->config->usersTable)
+                ->set(['password_hash' => $this->passwordHasher->hash($password)])
+                ->where('id', '=', $user->id)
+                ->where('password_hash', '=', $storedHash)
+                ->execute();
+        }
 
-        return ['user' => $user] + $tokens;
+        $this->login($user, $request, $response);
+
+        return $user;
     }
 
     /**
-     * @return array{access_token: string, refresh_token: string, refresh_token_hash: string, access_expires_at: int, refresh_expires_at: int}
+     * Creates a login for a user whose identity was already verified.
      */
-    public function issuePairForUser(AuthenticatedPrincipal $user, string $deviceInfo = 'unknown', ?int $refreshExpiresAt = null): array
+    public function login(AuthenticatedPrincipal $user, Request $request, Response $response): void
     {
-        $tokens = $this->tokenService->issuePair($user->id, $user->email, $refreshExpiresAt);
+        $now = $this->now();
+        $expiresAt = $now + self::MAX_SECONDS;
+        $token = bin2hex(random_bytes(32));
+
+        $this->deleteExpiredLogins($user->id, $now);
 
         $this->queryBuilder()
-            ->insertInto($this->config->refreshTokensTable, [
-                'user_id',
-                'token_hash',
-                'device_info',
-                'expires_at',
-            ])
+            ->insertInto('logins', ['user_id', 'token_hash', 'user_agent', 'last_used_at', 'expires_at', 'created_at'])
             ->values([
                 $user->id,
-                $tokens['refresh_token_hash'],
-                $deviceInfo,
-                $this->databaseTimestamp($tokens['refresh_expires_at']),
+                $this->hashToken($token),
+                $this->userAgent($request),
+                $this->databaseTimestamp($now),
+                $this->databaseTimestamp($expiresAt),
+                $this->databaseTimestamp($now),
             ])
             ->execute();
 
-        return $tokens;
+        $this->setCookie($response, $token, $expiresAt);
     }
 
     /**
-     * @return array{access_token: string, refresh_token: string, refresh_token_hash: string, access_expires_at: int, refresh_expires_at: int}
+     * The user of the request's login, or null when there is none, it expired or
+     * was revoked, or the user no longer exists.
      */
-    public function refresh(string $refreshToken, string $deviceInfo = 'unknown'): array
+    public function authenticate(Request $request): ?AuthenticatedPrincipal
     {
-        try {
-            $payload = $this->tokenService->decodeRefreshToken($refreshToken);
-        } catch (\InvalidArgumentException) {
-            throw new InvalidRefreshTokenException('Invalid refresh token');
+        $token = $this->token($request);
+
+        if ($token === null) {
+            return null;
         }
 
-        $exp = $payload['exp'] ?? null;
-        $userId = $payload['sub'] ?? null;
-        $jti = $payload['jti'] ?? null;
+        $now = $this->now();
+        $users = $this->config->usersTable;
+        $row = $this->queryBuilder()
+            ->select(['logins.id AS login_id', 'logins.last_used_at', "{$users}.id", "{$users}.name", "{$users}.email"])
+            ->from('logins')
+            ->join($users, "{$users}.id", '=', 'logins.user_id')
+            ->where('logins.token_hash', '=', $this->hashToken($token))
+            ->where('logins.expires_at', '>', $this->databaseTimestamp($now))
+            ->where('logins.last_used_at', '>', $this->databaseTimestamp($now - self::IDLE_SECONDS))
+            ->first();
 
-        if (!is_int($exp) || $exp <= time()) {
-            throw new RefreshTokenExpiredException();
+        $user = $row !== null ? $this->principalFromRow($row) : null;
+
+        if ($row === null || $user === null) {
+            return null;
         }
 
-        if (!is_int($userId) || !is_string($jti) || $jti === '') {
-            throw new InvalidRefreshTokenException('Invalid refresh token');
-        }
+        $this->recordUse($row, $now);
 
-        $email = is_string($payload['email'] ?? null) ? $payload['email'] : '';
-        $tokens = $this->tokenService->issuePair($userId, $email, $exp);
-        $now = $this->databaseTimestamp(time());
-        $table = $this->config->refreshTokensTable;
-        $tokenHash = hash('sha256', $jti);
-
-        // The conditional UPDATE locks the token row, so a concurrent refresh
-        // with the same token consumes zero rows and fails.
-        $rotated = $this->queryBuilder()->transaction(
-            function (QueryBuilder $queryBuilder) use ($table, $now, $userId, $tokenHash, $tokens, $deviceInfo, $exp): bool {
-                $consumed = $queryBuilder
-                    ->update($table)
-                    ->set(['revoked_at' => $now])
-                    ->where('user_id', '=', $userId)
-                    ->where('token_hash', '=', $tokenHash)
-                    ->whereNull('revoked_at')
-                    ->where('expires_at', '>', $now)
-                    ->affected();
-
-                if ($consumed !== 1) {
-                    return false;
-                }
-
-                $queryBuilder
-                    ->insertInto($table, ['user_id', 'token_hash', 'device_info', 'expires_at'])
-                    ->values([$userId, $tokens['refresh_token_hash'], $deviceInfo, $this->databaseTimestamp($exp)])
-                    ->execute();
-
-                return true;
-            },
-        );
-
-        if (!$rotated) {
-            throw new InvalidRefreshTokenException('Refresh token not found or revoked');
-        }
-
-        return $tokens;
-    }
-
-    public function logout(?string $refreshToken): void
-    {
-        if ($refreshToken === null) {
-            return;
-        }
-
-        try {
-            $payload = $this->tokenService->decodeRefreshToken($refreshToken);
-        } catch (\InvalidArgumentException) {
-            return;
-        }
-
-        $jti = $payload['jti'] ?? null;
-        $userId = $payload['sub'] ?? null;
-        $expiresAt = $payload['exp'] ?? null;
-
-        if (!is_int($expiresAt) || $expiresAt <= time() || !is_int($userId) || !is_string($jti) || $jti === '') {
-            return;
-        }
-
-        $this->queryBuilder()
-            ->update($this->config->refreshTokensTable)
-            ->set(['revoked_at' => $this->databaseTimestamp(time())])
-            ->where('user_id', '=', $userId)
-            ->where('token_hash', '=', hash('sha256', $jti))
-            ->whereNull('revoked_at')
-            ->execute();
+        return $user;
     }
 
     /**
-     * @return array<string, mixed>
+     * Ends the login of the request and clears its cookie.
      */
-    public function decodeAccessToken(string $accessToken): array
+    public function logout(Request $request, Response $response): void
     {
-        try {
-            return $this->tokenService->decodeAccessToken($accessToken);
-        } catch (\InvalidArgumentException) {
-            throw new InvalidAccessTokenException();
+        $token = $this->token($request);
+
+        if ($token !== null) {
+            $this->queryBuilder()
+                ->deleteFrom('logins')
+                ->where('token_hash', '=', $this->hashToken($token))
+                ->execute();
         }
+
+        $this->clearCookie($response);
     }
 
     /**
-     * @param array<string, mixed> $payload
+     * Makes the browser drop the cookie of a login that authenticate() refused, so
+     * its next requests do not cost a query.
      */
-    public function authenticatedUserFromPayload(array $payload): AuthenticatedPrincipal
+    public function clearInvalidCookie(Request $request, Response $response): void
     {
-        $userId = $payload['sub'] ?? null;
-        $email = $payload['email'] ?? null;
-        $name = $payload['name'] ?? null;
-
-        if (!is_int($userId) || $userId <= 0 || !is_string($email) || $email === '') {
-            throw new InvalidAccessTokenException();
+        if ($request->getCookie($this->config->loginCookie) !== null) {
+            $this->clearCookie($response);
         }
-
-        return new AuthenticatedPrincipal(
-            $userId,
-            $email,
-            is_string($name) ? $name : null,
-        );
-    }
-
-    /**
-     * @param array{access_token: string, refresh_token: string, access_expires_at: int, refresh_expires_at: int} $tokens
-     */
-    public function attachCookies(Response $response, array $tokens): void
-    {
-        $accessToken = $tokens['access_token'];
-        $accessExpiresAt = $tokens['access_expires_at'];
-        $refreshToken = $tokens['refresh_token'];
-        $refreshExpiresAt = $tokens['refresh_expires_at'];
-
-        $response
-            ->setCookie(
-                $this->config->accessCookie,
-                $accessToken,
-                $accessExpiresAt,
-                secure: $this->config->cookieSecure,
-                sameSite: $this->config->cookieSameSite,
-            )
-            ->setCookie(
-                $this->config->refreshCookie,
-                $refreshToken,
-                $refreshExpiresAt,
-                secure: $this->config->cookieSecure,
-                sameSite: $this->config->cookieSameSite,
-            );
-    }
-
-    public function clearCookies(Response $response): void
-    {
-        $expired = time() - 3600;
-
-        $response
-            ->setCookie(
-                $this->config->accessCookie,
-                '',
-                $expired,
-                secure: $this->config->cookieSecure,
-                sameSite: $this->config->cookieSameSite,
-            )
-            ->setCookie(
-                $this->config->refreshCookie,
-                '',
-                $expired,
-                secure: $this->config->cookieSecure,
-                sameSite: $this->config->cookieSameSite,
-            );
-    }
-
-    public function accessCookieName(): string
-    {
-        return $this->config->accessCookie;
-    }
-
-    public function refreshCookieName(): string
-    {
-        return $this->config->refreshCookie;
     }
 
     public function redirectGuestTo(): string
@@ -267,28 +184,103 @@ final class AuthManager
         return ($this->queryBuilderResolver)();
     }
 
+    private function now(): int
+    {
+        return $this->clock !== null ? ($this->clock)() : time();
+    }
+
+    private function deleteExpiredLogins(int $userId, int $now): void
+    {
+        $limits = ['expires_at' => $now, 'last_used_at' => $now - self::IDLE_SECONDS];
+
+        foreach ($limits as $column => $limit) {
+            $this->queryBuilder()
+                ->deleteFrom('logins')
+                ->where('user_id', '=', $userId)
+                ->where($column, '<=', $this->databaseTimestamp($limit))
+                ->execute();
+        }
+    }
+
     /**
      * @param array<string, mixed> $row
      */
-    private function authenticatedUserFromRow(array $row): AuthenticatedPrincipal
+    private function recordUse(array $row, int $now): void
+    {
+        $limit = $this->databaseTimestamp($now - self::LAST_USE_INTERVAL_SECONDS);
+
+        if ($row['last_used_at'] > $limit) {
+            return;
+        }
+
+        // The condition is repeated so that only one of several parallel requests writes
+        $this->queryBuilder()
+            ->update('logins')
+            ->set(['last_used_at' => $this->databaseTimestamp($now)])
+            ->where('id', '=', $row['login_id'])
+            ->where('last_used_at', '<=', $limit)
+            ->execute();
+    }
+
+    private function token(Request $request): ?string
+    {
+        $token = $request->getCookie($this->config->loginCookie);
+
+        return $token !== '' ? $token : null;
+    }
+
+    private function hashToken(#[\SensitiveParameter] string $token): string
+    {
+        return hash('sha256', $token);
+    }
+
+    /**
+     * Only printable ASCII, because databases refuse invalid UTF-8, and no longer
+     * than the column.
+     */
+    private function userAgent(Request $request): ?string
+    {
+        $userAgent = $request->getHeader('User-Agent');
+
+        return $userAgent === null
+            ? null
+            : substr((string) preg_replace('/[^\x20-\x7E]/', '?', $userAgent), 0, self::USER_AGENT_LENGTH);
+    }
+
+    private function setCookie(Response $response, #[\SensitiveParameter] string $token, int $expiresAt): void
+    {
+        $response->setCookie(
+            $this->config->loginCookie,
+            $token,
+            $expiresAt,
+            secure: $this->config->cookieSecure,
+            sameSite: $this->config->cookieSameSite,
+        );
+    }
+
+    private function clearCookie(Response $response): void
+    {
+        $this->setCookie($response, '', 1);
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private function principalFromRow(array $row): ?AuthenticatedPrincipal
     {
         $userId = $row['id'] ?? null;
         $email = $row['email'] ?? null;
         $name = $row['name'] ?? null;
 
         if (!is_numeric($userId) || !is_string($email) || $email === '') {
-            throw new InvalidCredentialsException();
+            return null;
         }
 
-        return new AuthenticatedPrincipal(
-            (int) $userId,
-            $email,
-            is_string($name) ? $name : null,
-        );
+        return new AuthenticatedPrincipal((int) $userId, $email, is_string($name) ? $name : null);
     }
 
     private function databaseTimestamp(int $unixTimestamp): string
     {
-        return date('Y-m-d H:i:s', $unixTimestamp);
+        return gmdate('Y-m-d H:i:s', $unixTimestamp);
     }
 }

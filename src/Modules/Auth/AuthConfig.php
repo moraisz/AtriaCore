@@ -9,16 +9,12 @@ final class AuthConfig
     public function __construct(
         public string $driver,
         public string $secret,
-        public int $accessTtl,
-        public int $refreshTtl,
-        public string $accessCookie,
-        public string $refreshCookie,
+        public string $loginCookie,
         public bool $cookieSecure,
         public string $cookieSameSite,
         public string $redirectGuestTo,
         public string $redirectAuthenticatedTo,
         public string $usersTable,
-        public string $refreshTokensTable,
     ) {
         if (!in_array($this->driver, ['standard', 'custom', 'off'], true)) {
             throw new \InvalidArgumentException('Auth driver must be standard, custom, or off.');
@@ -28,20 +24,16 @@ final class AuthConfig
             throw new \RuntimeException('Auth secret is required when auth is enabled.');
         }
 
-        if ($this->accessTtl < 1) {
-            throw new \InvalidArgumentException('Auth access TTL must be greater than zero.');
-        }
-
-        if ($this->refreshTtl < 1) {
-            throw new \InvalidArgumentException('Auth refresh TTL must be greater than zero.');
+        if ($this->loginCookie === '') {
+            throw new \InvalidArgumentException('Auth login cookie name must be non-empty.');
         }
 
         if (!in_array($this->cookieSameSite, ['Lax', 'Strict', 'None'], true)) {
             throw new \InvalidArgumentException('Auth cookie same-site must be Lax, Strict, or None.');
         }
 
-        if ($this->driver !== 'off' && ($this->usersTable === '' || $this->refreshTokensTable === '')) {
-            throw new \InvalidArgumentException('Auth table names must be non-empty when auth is enabled.');
+        if ($this->driver !== 'off' && $this->usersTable === '') {
+            throw new \InvalidArgumentException('Auth users table name must be non-empty when auth is enabled.');
         }
     }
 

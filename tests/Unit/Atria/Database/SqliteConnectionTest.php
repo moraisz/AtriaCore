@@ -131,3 +131,25 @@ test('a write with RETURNING runs once', function () {
 
     expect($db->execute('SELECT name FROM items')->rows)->toBe([['name' => 'a']]);
 });
+
+test('a write waits for another process that is writing to the same file', function () {
+    $file = (string) tempnam(sys_get_temp_dir(), 'atria-sqlite-');
+    $connection = new SqliteConnection(['database' => $file]);
+    $connection->execute('CREATE TABLE items (name TEXT)');
+    $writer = proc_open([PHP_BINARY, '-r', '
+        $db = new SQLite3($argv[1]);
+        $db->exec("BEGIN IMMEDIATE");
+        echo "locked\n";
+        usleep(300_000);
+        $db->exec("COMMIT");
+    ', $file], [1 => ['pipe', 'w']], $pipes);
+
+    try {
+        expect(fgets($pipes[1]))->toBe("locked\n")
+            ->and($connection->execute("INSERT INTO items VALUES ('second')")->affectedRows)->toBe(1);
+    } finally {
+        proc_close($writer);
+        $connection->disconnect();
+        unlink($file);
+    }
+});

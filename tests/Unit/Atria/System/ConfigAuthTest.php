@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Atria\Modules\Auth\AuthConfig;
 use Atria\Modules\Auth\AuthManager;
-use Atria\Modules\Auth\Services\AuthTokenService;
 use Atria\Modules\Mercure\MercureConfig;
 use Atria\Modules\Mercure\MercureManager;
 use Atria\Modules\Mercure\MercurePublisher;
@@ -44,7 +43,6 @@ test('configureCli registers auth services when auth driver is active', function
     $config->configureCli($container);
 
     expect($container->has(AuthConfig::class))->toBeTrue();
-    expect($container->has(AuthTokenService::class))->toBeTrue();
     expect($container->has(AuthManager::class))->toBeTrue();
     expect($container->make(AuthConfig::class))->toBeInstanceOf(AuthConfig::class);
 });
@@ -58,7 +56,6 @@ test('configureCli does not register auth services when auth driver is off', fun
     $config->configureCli($container);
 
     expect($container->has(AuthConfig::class))->toBeFalse();
-    expect($container->has(AuthTokenService::class))->toBeFalse();
     expect($container->has(AuthManager::class))->toBeFalse();
 });
 
@@ -103,19 +100,15 @@ test('migration paths include core auth migrations only for the standard driver'
     $authConfigProperty->setValue($config, [
         'driver' => 'custom',
         'secret' => 'test-secret',
-        'access_ttl' => 300,
-        'refresh_ttl' => 86400,
         'redirect_guest_to' => '/login',
         'redirect_authenticated_to' => '/',
         'cookies' => [
-            'access' => 'access_token',
-            'refresh' => 'refresh_token',
+            'login' => 'login_token',
             'secure' => true,
-            'same_site' => 'Strict',
+            'same_site' => 'Lax',
         ],
         'tables' => [
             'users' => 'users',
-            'refresh_tokens' => 'refresh_tokens',
         ],
     ]);
     $customPaths = $migrationPaths->invoke($config, $databaseConfig);

@@ -27,7 +27,6 @@ use Atria\Cli\Output;
 use Atria\Cli\CommandRunner;
 use Atria\Modules\Auth\AuthConfig;
 use Atria\Modules\Auth\AuthManager;
-use Atria\Modules\Auth\Services\AuthTokenService;
 use Atria\Modules\Mercure\MercureConfig;
 use Atria\Modules\Mercure\MercureManager;
 use Atria\Modules\Mercure\MercurePublisher;
@@ -260,27 +259,11 @@ class Config
             $container->singleton(AuthConfig::class, fn(): AuthConfig => $authConfig);
         }
 
-        if (!$container->has(AuthTokenService::class)) {
-            $container->singleton(
-                AuthTokenService::class,
-                fn(): AuthTokenService => new AuthTokenService(
-                    $authConfig->secret,
-                    $authConfig->accessTtl,
-                    $authConfig->refreshTtl,
-                ),
-            );
-        }
-
         if (!$container->has(AuthManager::class)) {
             $container->singleton(
                 AuthManager::class,
                 function () use ($container): AuthManager {
-                    $tokenService = $container->make(AuthTokenService::class);
                     $authConfig = $container->make(AuthConfig::class);
-
-                    if (!$tokenService instanceof AuthTokenService) {
-                        throw new \RuntimeException('Invalid auth token service binding.');
-                    }
 
                     if (!$authConfig instanceof AuthConfig) {
                         throw new \RuntimeException('Invalid auth config binding.');
@@ -296,7 +279,6 @@ class Config
 
                             return $queryBuilder;
                         },
-                        $tokenService,
                         $authConfig,
                     );
                 },
@@ -473,22 +455,16 @@ class Config
     {
         $cookies = is_array($this->authConfig['cookies'] ?? null) ? $this->authConfig['cookies'] : [];
         $tables = is_array($this->authConfig['tables'] ?? null) ? $this->authConfig['tables'] : [];
-        $accessTtl = $this->authConfig['access_ttl'] ?? 300;
-        $refreshTtl = $this->authConfig['refresh_ttl'] ?? 86400;
 
         return new AuthConfig(
             driver: is_string($this->authConfig['driver'] ?? null) ? $this->authConfig['driver'] : 'off',
             secret: is_string($this->authConfig['secret'] ?? null) ? $this->authConfig['secret'] : '',
-            accessTtl: max(1, is_numeric($accessTtl) ? (int) $accessTtl : 300),
-            refreshTtl: max(1, is_numeric($refreshTtl) ? (int) $refreshTtl : 86400),
-            accessCookie: is_string($cookies['access'] ?? null) ? $cookies['access'] : 'access_token',
-            refreshCookie: is_string($cookies['refresh'] ?? null) ? $cookies['refresh'] : 'refresh_token',
+            loginCookie: is_string($cookies['login'] ?? null) ? $cookies['login'] : 'login_token',
             cookieSecure: (bool) ($cookies['secure'] ?? true),
-            cookieSameSite: ucfirst(strtolower(is_string($cookies['same_site'] ?? null) ? $cookies['same_site'] : 'Strict')),
+            cookieSameSite: ucfirst(strtolower(is_string($cookies['same_site'] ?? null) ? $cookies['same_site'] : 'Lax')),
             redirectGuestTo: is_string($this->authConfig['redirect_guest_to'] ?? null) ? $this->authConfig['redirect_guest_to'] : '/login',
             redirectAuthenticatedTo: is_string($this->authConfig['redirect_authenticated_to'] ?? null) ? $this->authConfig['redirect_authenticated_to'] : '/',
             usersTable: is_string($tables['users'] ?? null) ? $tables['users'] : 'users',
-            refreshTokensTable: is_string($tables['refresh_tokens'] ?? null) ? $tables['refresh_tokens'] : 'refresh_tokens',
         );
     }
 }

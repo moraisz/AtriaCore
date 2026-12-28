@@ -175,12 +175,27 @@ already run are not affected.
 ## Authentication
 
 `Atria\Modules\Auth` is configured from `config/auth.php`. When its driver is enabled,
-Core registers `AuthConfig`, `AuthTokenService`, and `AuthManager` as services.
+Core registers `AuthConfig` and `AuthManager` as services.
 
-The module supports credential verification, access and refresh JWTs, refresh-token
-rotation, logout, and cookie attachment. Refresh-token persistence uses the configured
-query builder and table names. The supplied Auth migrations are included only when the
-configuration opts into the standard schema.
+A login is a row in the `logins` table, identified by a random token in one cookie. The
+database stores only the hash of the token, and deleting the row ends the login from the
+next request on. A login expires after 7 days without use and after 30 days at most.
+All its dates are in UTC, whatever the time zone of PHP or of the database.
+
+| `AuthManager` method | Purpose |
+| --- | --- |
+| `attempt($request, $response, $email, $password)` | Checks the credentials and creates a login; throws `InvalidCredentialsException`. |
+| `login($principal, $request, $response)` | Creates a login for a user the application already verified, such as after a registration. |
+| `authenticate($request)` | Returns the `AuthenticatedPrincipal` of the request, or `null`. |
+| `logout($request, $response)` | Ends the login of the request and clears its cookie. |
+
+`AuthMiddleware` puts the user in the `auth_user`, `auth_user_id` and `auth_email` request
+attributes. Without a valid login it redirects clients that accept HTML and answers 401 in
+JSON to the others. `GuestMiddleware` redirects users who already have a login. Only routes
+with one of these middlewares query the database for the login.
+
+The supplied migrations are included only with the `standard` driver. Migrating from 1.x
+drops `refresh_tokens`, so every user has to enter again.
 
 ## CSRF
 

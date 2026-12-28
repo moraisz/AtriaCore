@@ -52,3 +52,4 @@ function something()
 
 require __DIR__ . '/MockQueryBuilder.php';
 require __DIR__ . '/MockDatabaseConnection.php';
+require __DIR__ . '/AuthFixture.php';
