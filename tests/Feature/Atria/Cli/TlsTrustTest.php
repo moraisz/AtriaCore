@@ -46,8 +46,10 @@ function tlsTrust(string $root, string ...$args): array
 
 beforeAll(function () {
     $port = unusedAdminPort();
+    // The server answers one request at a time. With output buffering, as in php.ini-production,
+    // the endless answers would not notice that the client left and would block the next tests.
     $process = proc_open(
-        [PHP_BINARY, '-S', "127.0.0.1:{$port}", dirname(__DIR__, 3) . '/Fixtures/caddy-admin/router.php'],
+        [PHP_BINARY, '-d', 'output_buffering=0', '-S', "127.0.0.1:{$port}", dirname(__DIR__, 3) . '/Fixtures/caddy-admin/router.php'],
         [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
         $pipes,
     );
