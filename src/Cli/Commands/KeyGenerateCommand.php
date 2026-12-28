@@ -17,7 +17,7 @@ final class KeyGenerateCommand extends Command
 
     public static function description(): string
     {
-        return 'Print a new random APP_KEY (32 bytes, base64)';
+        return 'Print a new random key (32 bytes, base64), for example for MERCURE_PUBLISHER_JWT_KEY';
     }
 
     /**

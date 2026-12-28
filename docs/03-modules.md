@@ -213,16 +213,31 @@ drops `refresh_tokens`, so every user has to enter again.
 
 ## CSRF
 
-`CsrfManager` is registered as a singleton and stores its token through
-`Atria\Http\Session`, which starts the session only when a token is read or written.
-Views use it to produce escaped CSRF tokens,
-and `CsrfMiddleware` validates protected requests. Keep token generation and validation
-inside this module instead of duplicating session-token handling in controllers.
+The router refuses requests that change state (any method except GET, HEAD and OPTIONS)
+when they come from another site. Routes and forms need no configuration, and there is no
+token. After the route matches and before its middleware:
+
+1. With `Sec-Fetch-Site`, only `same-origin` and `none` are accepted. Another subdomain of
+   the same site is refused too.
+2. Otherwise, with `Origin`, its host and port must be those of the request. Behind a proxy,
+   the application must receive the public `Host` and know whether the connection was HTTPS
+   (`X-Forwarded-Proto`), or this check refuses its own forms.
+3. Without both headers, the request is accepted: it does not come from a current browser.
+
+A refusal is a JSON 403. It runs no middleware or controller, starts no session and does
+not redirect.
+
+A route that other sites must call, such as a webhook, opts out with `csrf: false` in
+`post()`, `put()` or `delete()`. It must not trust the visitor's cookies:
+
+```php
+$router->post('/webhooks/payment', [WebhookController::class, 'payment'], csrf: false);
+```
 
 ## Views
 
 `ViewManager` renders PHP views, layouts, sections, and components. It is scoped because
-rendering state is request-specific. It also exposes helpers for escaping and CSRF tokens.
+rendering state is request-specific. It also exposes a helper for escaping.
 
 The default front end is PHP templates, plain CSS, and native ES modules, with no build
 step and no Node. Put the files in the application's `public/assets/` and link them from
@@ -274,6 +289,11 @@ or a valid manifest fixture explicitly.
 `config/mercure.php`. `Response` can receive the manager from the router to support
 Mercure response behavior. Transport failures use the module's dedicated exception.
 
+When Mercure is enabled, `subscribe_jwt_key` must have at least 32 bytes and must not contain
+`CHANGE-ME`; otherwise the HTTP application does not start. `atria key:generate` prints a valid
+key, and the CLI runs without one. The hub's publisher key never reaches the Core: the
+application that configures the hub must check it.
+
 ## CLI
 
 `bin/atria` runs commands through `Atria\Cli\CommandRunner`. Composer installs it as
@@ -297,7 +317,7 @@ may also ship their own short script, like Atria's `./atria`, that requires
 | `migrate:rollback [--steps=N] [--all]` | Roll back the last batches |
 | `migrate:status` | Table of migrations, batches and Ran/Pending |
 | `migrate:fresh [--force]` | Drop every table and migrate again; asks for confirmation, and without a terminal (or with `-n`) runs only with `--force` |
-| `key:generate` | Print a new `APP_KEY` (only the key goes to stdout) |
+| `key:generate` | Print a new random key, such as the Mercure ones (only the key goes to stdout) |
 | `tls:trust [--address=URL]` | Save the root certificate of Caddy's local CA and print how to trust it |
 
 Every command accepts `-h/--help`, `-v/--verbose` (stack traces), `-n/--no-interaction`,

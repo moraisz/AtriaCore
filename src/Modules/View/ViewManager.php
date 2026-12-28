@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Atria\Modules\View;
 
-use Atria\Modules\Csrf\CsrfManager;
 use Atria\Modules\Vite\Exceptions\ViteNotConfiguredException;
 use Atria\Modules\Vite\ViteManager;
 use Atria\Modules\View\Exceptions\InvalidViewPathException;
@@ -21,7 +20,6 @@ final class ViewManager
 
     public function __construct(
         private readonly ViewConfig $config,
-        private readonly CsrfManager $csrfManager,
         private readonly ?ViteManager $viteManager = null,
     ) {}
 
@@ -118,11 +116,6 @@ final class ViewManager
             ob_end_clean();
             throw $exception;
         }
-    }
-
-    public function csrfToken(): string
-    {
-        return $this->e($this->csrfManager->currentToken());
     }
 
     /** @throws ViteNotConfiguredException when the application has no config/vite.php */

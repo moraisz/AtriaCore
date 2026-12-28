@@ -21,7 +21,7 @@ function responseMercureManager(array $overrides = []): MercureManager
     return new MercureManager(new MercureConfig(
         $overrides['enabled'] ?? true,
         $overrides['hub_url'] ?? '/.well-known/mercure',
-        $overrides['subscribe_jwt_key'] ?? 'subscriber-secret',
+        $overrides['subscribe_jwt_key'] ?? 'subscriber-secret-of-at-least-32-bytes',
         $overrides['subscribe_jwt_ttl'] ?? 3600,
         $overrides['authorization_cookie_domain'] ?? '',
     ));
