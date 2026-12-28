@@ -7,12 +7,16 @@ use Atria\Http\Request;
 use Atria\Http\Response;
 use Atria\Http\Router;
 use Atria\System\App;
+use Atria\System\Container;
 use Atria\System\Contracts\WorkerRuntime;
 
 final class EarlyHintsFixture
 {
     /** @var array<string, mixed> Returned by the fixture's config/franken.php. */
     public static array $franken = [];
+
+    /** @var array<mixed>|null The earlyHints of the /own-hints route. */
+    public static ?array $routeHints = null;
 
     /** @var list<string> What happened, in order: hints sent, middleware and route run. */
     public static array $events = [];
@@ -40,6 +44,7 @@ final class EarlyHintsRoutes
 
         $router->get('/page', $page, [EarlyHintsMiddleware::class]);
         $router->post('/page', $page);
+        $router->get('/own-hints', $page, earlyHints: EarlyHintsFixture::$routeHints);
     }
 }
 
@@ -122,6 +127,7 @@ beforeEach(function () {
     putenv('DB_CONNECTION=pgsql');
     putenv('MERCURE_ENABLED=0');
     EarlyHintsFixture::$events = [];
+    EarlyHintsFixture::$routeHints = null;
     configureEarlyHints(['/assets/style.css' => 'style']);
 });
 
@@ -248,3 +254,74 @@ test('the application answers normally where the 103 does not exist', function (
 
     expect(ob_get_clean())->toBe('page');
 });
+
+test('the hints of a route join the global ones', function (?array $routeHints, array $links) {
+    configureEarlyHints(['/assets/style.css' => 'style', '/assets/main.js' => 'script']);
+    EarlyHintsFixture::$routeHints = $routeHints;
+
+    expect(earlyHintsSent([['REQUEST_URI' => '/own-hints']]))->toBe([$links]);
+})->with([
+    'not given' => [null, [
+        '</assets/style.css>; rel=preload; as=style',
+        '</assets/main.js>; rel=preload; as=script',
+    ]],
+    'another asset' => [['/assets/chart.js' => 'module'], [
+        '</assets/style.css>; rel=preload; as=style',
+        '</assets/main.js>; rel=preload; as=script',
+        '</assets/chart.js>; rel=modulepreload',
+    ]],
+    'asset of the global list, with another type' => [['/assets/main.js' => 'module'], [
+        '</assets/style.css>; rel=preload; as=style',
+        '</assets/main.js>; rel=modulepreload',
+    ]],
+    'empty list' => [[], []],
+]);
+
+test('the hints of a route are sent when the global list is empty', function () {
+    configureEarlyHints([]);
+    EarlyHintsFixture::$routeHints = ['/assets/chart.js' => 'module'];
+
+    expect(earlyHintsSent([['REQUEST_URI' => '/own-hints']]))->toBe([['</assets/chart.js>; rel=modulepreload']]);
+});
+
+test('the hints of a route do not reach the other routes', function (array $routeHints, array $links) {
+    EarlyHintsFixture::$routeHints = $routeHints;
+    $global = '</assets/style.css>; rel=preload; as=style';
+
+    expect(earlyHintsSent([[], ['REQUEST_URI' => '/own-hints'], []]))->toBe([[$global], $links, [$global]]);
+})->with([
+    'another asset' => [['/assets/chart.js' => 'module'], [
+        '</assets/style.css>; rel=preload; as=style',
+        '</assets/chart.js>; rel=modulepreload',
+    ]],
+    'empty list' => [[], []],
+]);
+
+test('a route sends no hints while the feature is off', function () {
+    configureEarlyHints(['/assets/style.css' => 'style'], enabled: false);
+    EarlyHintsFixture::$routeHints = ['/assets/chart.js' => 'module'];
+
+    expect(earlyHintsSent([['REQUEST_URI' => '/own-hints']]))->toBe([[]])
+        ->and(EarlyHintsFixture::$events)->toBe(['route']);
+});
+
+test('an invalid asset in a route stops the boot, even with the feature off', function () {
+    configureEarlyHints([], enabled: false);
+    EarlyHintsFixture::$routeHints = ['/a.png' => 'image'];
+
+    expect(fn() => earlyHintsSent())->toThrow(
+        InvalidArgumentException::class,
+        'Invalid early hint type "image" for "/a.png": use style, script, font or module.',
+    )->and(EarlyHintsFixture::$events)->toBe([]);
+});
+
+test('every route method accepts early hints', function (string $method) {
+    $router = new Router(new Container());
+    $register = [$router, $method](...);
+    $callback = static fn(Request $request, Response $response): Response => $response;
+
+    $register('/page', $callback, [], ['/a.css' => 'style']);
+
+    expect(fn() => $register('/page', $callback, earlyHints: ['/a.png' => 'image']))
+        ->toThrow(InvalidArgumentException::class, 'Invalid early hint type "image"');
+})->with(['get', 'post', 'put', 'delete']);

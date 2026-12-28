@@ -59,7 +59,8 @@ one user's session to the next request.
 
 Route parameters use named placeholders such as `/users/{id}`. A route callback can be a
 callable or a `[ControllerClass::class, 'method']` pair. Middleware is executed in the
-order declared by the route.
+order declared by the route. The optional `earlyHints` parameter changes the
+[Early Hints](#early-hints) of the route.
 
 When no route matches, the router returns a JSON 404 response for JSON requests. For
 other requests, it renders `pages/errors/404` through `ViewManager`.
@@ -127,6 +128,25 @@ browser starts downloading them while the application still builds the page. Lis
 - It works with and without worker mode, through `WorkerRuntime::sendEarlyHints()`. Outside
   FrankenPHP it does nothing.
 - The final response keeps its status and its own `Link` headers, without the hints.
+
+A route can add its own assets with the `earlyHints` parameter of `get()`, `post()`, `put()`
+and `delete()`, or turn the hints off with an empty list:
+
+```php
+$router->get('/', [HomeController::class, 'index']);
+
+$router->get('/reports', [ReportController::class, 'index'], earlyHints: [
+    '/assets/chart.js' => 'module',
+]);
+
+$router->get('/feed', [FeedController::class, 'index'], earlyHints: []);
+```
+
+- Without `earlyHints`, the route sends only the assets of `config/franken.php`.
+- With a list, the route sends the global assets and its own. An asset in both lists is sent
+  once, with the type given in the route.
+- The list follows the rules above: an invalid path or type stops the boot, and nothing is
+  sent while the feature is off or when the request is not a `GET`.
 
 FrankenPHP discards, along with the 103, the headers that the Caddyfile set before PHP ran:
 they are missing from the final response. Set them with the `>` prefix, which applies them

@@ -19,7 +19,7 @@ final class EarlyHints
         'module' => 'rel=modulepreload',
     ];
 
-    /** @param array<string, string> $links Built by links(). */
+    /** @param array<string, string> $links The global hints, built by links(). */
     public function __construct(
         private readonly array $links,
         private readonly WorkerRuntime $runtime,
@@ -62,11 +62,16 @@ final class EarlyHints
     /**
      * Sends the hints when the request is for a page and the protocol handles a
      * 103 well: some HTTP/1.1 clients take it for the final response.
+     *
+     * @param array<string, string>|null $routeLinks Built by links(). They are added to
+     *     the global ones and win over them; an empty list turns the hints off.
      */
-    public function send(Request $request): void
+    public function send(Request $request, ?array $routeLinks = null): void
     {
+        $links = $routeLinks === [] ? [] : array_replace($this->links, $routeLinks ?? []);
+
         if (
-            $this->links === []
+            $links === []
             || $request->getMethod() !== 'GET'
             || !$request->acceptsHtml()
             || preg_match('~^HTTP/[23]~', $request->getProtocol()) !== 1
@@ -74,6 +79,6 @@ final class EarlyHints
             return;
         }
 
-        $this->runtime->sendEarlyHints(array_values($this->links));
+        $this->runtime->sendEarlyHints(array_values($links));
     }
 }
