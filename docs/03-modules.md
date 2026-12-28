@@ -121,6 +121,7 @@ dropped the old one; inside a transaction the error is rethrown.
 `affectedRows`. Every driver raises `Atria\Database\Exceptions\QueryException`, a
 `RuntimeException` whose `sqlState()` holds the SQLSTATE of the failure (class `08` means
 the connection failed) and whose `isUniqueViolation()` recognizes a repeated unique value.
+PostgreSQL messages leave out DETAIL and CONTEXT, which quote the values of the row.
 Results keep PHP types: integers, floats, booleans (PostgreSQL)
 and NULL come back as such, while `numeric`/`DECIMAL` values stay strings to keep their
 precision. Queries always use `?` placeholders.

@@ -38,6 +38,10 @@ final class PgSqlLink implements ConnectionLink
             throw new QueryException('Could not start the PostgreSQL connection.', '08001');
         }
 
+        // Messages reach the log, and the DETAIL of an error quotes the values of the row.
+        // This covers pg_last_error(); resultError() reads only the primary message.
+        pg_set_error_verbosity($connection, PGSQL_ERRORS_TERSE);
+
         $link = new self($connection, $loop, $now);
         $link->finishConnecting();
 
@@ -212,10 +216,10 @@ final class PgSqlLink implements ConnectionLink
         }
 
         $sqlState = pg_result_error_field($result, PGSQL_DIAG_SQLSTATE);
-        $message = pg_result_error($result);
+        $message = pg_result_error_field($result, PGSQL_DIAG_MESSAGE_PRIMARY);
 
         return new QueryException(
-            trim(is_string($message) ? $message : 'PostgreSQL query failed'),
+            is_string($message) ? $message : 'PostgreSQL query failed',
             is_string($sqlState) ? $sqlState : 'HY000',
         );
     }

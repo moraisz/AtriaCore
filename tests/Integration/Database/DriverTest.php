@@ -272,6 +272,41 @@ test('of two registrations with the same email at the same time, one works and t
         ->toBe([['name' => 'Ana', 'email' => 'ana@example.com']]);
 })->with('drivers');
 
+test('the error of a registration the database refuses has no value of the row', function (string $driver) {
+    $db = freshIntegrationDatabase($driver);
+    // An application's required column without a default, which register() cannot fill
+    $db['schema']->create('users', static function (Blueprint $table): void {
+        $table->id();
+        $table->string('name', 100)->nullable();
+        $table->string('email', 100)->unique();
+        $table->string('password_hash');
+        $table->string('document');
+    });
+    $auth = new AuthFixture(queryBuilder: $db['queryBuilder']);
+    $register = static function () use ($auth): ?QueryException {
+        try {
+            $auth->manager->register('Zoe', 'zoe@example.com', 'twelve chars');
+        } catch (QueryException $e) {
+            return $e;
+        }
+
+        return null;
+    };
+
+    // MySQL has another query path inside a task
+    foreach ([$register(), Async::run($register)->await()] as $error) {
+        expect($error?->isUniqueViolation())->toBeFalse()
+            ->and($error?->getMessage())->toContain('document');
+
+        // The log has the message of the exception and of those that caused it
+        for ($cause = $error; $cause !== null; $cause = $cause->getPrevious()) {
+            expect($cause->getMessage())->not->toContain('Zoe')
+                ->not->toContain('zoe@example.com')
+                ->not->toContain('$2y$');
+        }
+    }
+})->with('drivers');
+
 test('only a repeated unique value is a unique violation', function (string $driver) {
     $db = freshIntegrationDatabase($driver);
     $db['schema']->create('integration_after', static function (Blueprint $table): void {
