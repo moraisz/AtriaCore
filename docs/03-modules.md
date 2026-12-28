@@ -77,6 +77,20 @@ the table name in `dropIndex()`. `affected()` returns matched rows on every driv
 Bindings are sent with their PHP type, so `false`, `null` and integers reach the database
 as booleans, NULL and integers.
 
+Only values are bound. Table and column names enter the SQL unescaped and are not
+validated, because expressions such as `COUNT(*) AS total` are legitimate, so they must
+never come from user input. To sort by a column chosen in the URL, map the request value
+to a fixed list of columns:
+
+```php
+$columns = ['name' => 'name', 'date' => 'created_at'];
+$query->orderBy($columns[$sort] ?? 'name', $direction);
+```
+
+`orderBy()` accepts only `ASC` and `DESC`, in any case, and `join()` and `leftJoin()`
+accept only `=`, `!=`, `<>`, `<`, `>`, `<=` and `>=`. Anything else throws an
+`InvalidArgumentException`.
+
 Migrations describe tables with `$this->schema` instead of dialect SQL:
 
 ```php
