@@ -109,7 +109,7 @@ accepts raw column definitions for dialect-specific needs.
 
 Database configuration defines the default connection, connection details, model path,
 and migration path or paths. For CLI migrations, `Config` registers `Migrator` and adds
-the built-in Auth migrations when standard Auth migrations are enabled.
+the built-in Auth migrations when the application has a `config/auth.php`.
 
 The connection is a singleton that stays open across worker requests and is `Resettable`:
 after every request, including failed ones, it rolls back any transaction left open and
@@ -188,13 +188,36 @@ already run are not affected.
 
 ## Authentication
 
-`Atria\Modules\Auth` is configured from `config/auth.php`. When its driver is enabled,
-Core registers `AuthConfig` and `AuthManager` as services.
+The Auth module is active only when the application has a `config/auth.php`. Core then
+registers `AuthConfig` and `AuthManager` as services and adds the Auth migrations. Every
+option has a default, so the file can return an empty array; there is no secret:
+
+```php
+return [
+    'redirect_guest_to' => '/login',
+    'redirect_authenticated_to' => '/',
+    'cookies' => [
+        'login' => 'login_token',
+        'secure' => true,
+        'same_site' => 'Lax',
+    ],
+    'login' => [
+        'idle_seconds' => 7 * 86400,
+        'max_seconds' => 30 * 86400,
+    ],
+];
+```
+
+Without the file, a route with `AuthMiddleware` or `GuestMiddleware` throws
+`AuthNotConfiguredException`.
 
 A login is a row in the `logins` table, identified by a random token in one cookie. The
 database stores only the hash of the token, and deleting the row ends the login from the
-next request on. A login expires after 7 days without use and after 30 days at most.
-All its dates are in UTC, whatever the time zone of PHP or of the database.
+next request on. A login expires after `idle_seconds` without use and after `max_seconds`
+at most. Both are integers, `idle_seconds` is at least 600 (the last use is recorded at most
+every 5 minutes) and not greater than `max_seconds`; otherwise the application does not
+start. A new `idle_seconds` also applies to existing logins, a new `max_seconds` only to new
+ones. All its dates are in UTC, whatever the time zone of PHP or of the database.
 
 | `AuthManager` method | Purpose |
 | --- | --- |
@@ -208,8 +231,19 @@ attributes. Without a valid login it redirects clients that accept HTML and answ
 JSON to the others. `GuestMiddleware` redirects users who already have a login. Only routes
 with one of these middlewares query the database for the login.
 
-The supplied migrations are included only with the `standard` driver. Migrating from 1.x
-drops `refresh_tokens`, so every user has to enter again.
+The tables are always `users` and `logins`. An application adds columns to `users` with its
+own migrations.
+
+Upgrading to 2.0:
+
+- Remove `driver`, `secret`, `tables`, `access_ttl`, `refresh_ttl`, `cookies.access` and
+  `cookies.refresh` from `config/auth.php`, and their environment variables. The application
+  does not start while one of these options is in the file.
+- With `driver` set to `off`, delete `config/auth.php` instead. With `custom`, or another
+  users table, move the data to the tables of the module.
+- The migrations drop `refresh_tokens`, so every user has to enter again.
+- `Atria\Modules\Auth\JWT` is now `Atria\Modules\Mercure\JWT`, and `Config::getAuthConfig()`
+  no longer exists: use the `AuthConfig` service.
 
 ## CSRF
 

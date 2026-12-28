@@ -18,9 +18,6 @@ use Atria\Modules\Auth\Exceptions\InvalidCredentialsException;
  */
 final class AuthManager
 {
-    private const int IDLE_SECONDS = 7 * 86400;
-    private const int MAX_SECONDS = 30 * 86400;
-    private const int LAST_USE_INTERVAL_SECONDS = 300;
     private const int USER_AGENT_LENGTH = 255;
 
     /**
@@ -48,7 +45,7 @@ final class AuthManager
     ): AuthenticatedPrincipal {
         $row = $this->queryBuilder()
             ->select(['id', 'name', 'email', 'password_hash'])
-            ->from($this->config->usersTable)
+            ->from('users')
             ->where('email', '=', $email)
             ->first();
 
@@ -69,7 +66,7 @@ final class AuthManager
         if ($this->passwordHasher->needsRehash($storedHash)) {
             // The old hash in the condition keeps a password changed meanwhile
             $this->queryBuilder()
-                ->update($this->config->usersTable)
+                ->update('users')
                 ->set(['password_hash' => $this->passwordHasher->hash($password)])
                 ->where('id', '=', $user->id)
                 ->where('password_hash', '=', $storedHash)
@@ -87,7 +84,7 @@ final class AuthManager
     public function login(AuthenticatedPrincipal $user, Request $request, Response $response): void
     {
         $now = $this->now();
-        $expiresAt = $now + self::MAX_SECONDS;
+        $expiresAt = $now + $this->config->loginMaxSeconds;
         $token = bin2hex(random_bytes(32));
 
         $this->deleteExpiredLogins($user->id, $now);
@@ -120,14 +117,13 @@ final class AuthManager
         }
 
         $now = $this->now();
-        $users = $this->config->usersTable;
         $row = $this->queryBuilder()
-            ->select(['logins.id AS login_id', 'logins.last_used_at', "{$users}.id", "{$users}.name", "{$users}.email"])
+            ->select(['logins.id AS login_id', 'logins.last_used_at', 'users.id', 'users.name', 'users.email'])
             ->from('logins')
-            ->join($users, "{$users}.id", '=', 'logins.user_id')
+            ->join('users', 'users.id', '=', 'logins.user_id')
             ->where('logins.token_hash', '=', $this->hashToken($token))
             ->where('logins.expires_at', '>', $this->databaseTimestamp($now))
-            ->where('logins.last_used_at', '>', $this->databaseTimestamp($now - self::IDLE_SECONDS))
+            ->where('logins.last_used_at', '>', $this->databaseTimestamp($now - $this->config->loginIdleSeconds))
             ->first();
 
         $user = $row !== null ? $this->principalFromRow($row) : null;
@@ -191,7 +187,7 @@ final class AuthManager
 
     private function deleteExpiredLogins(int $userId, int $now): void
     {
-        $limits = ['expires_at' => $now, 'last_used_at' => $now - self::IDLE_SECONDS];
+        $limits = ['expires_at' => $now, 'last_used_at' => $now - $this->config->loginIdleSeconds];
 
         foreach ($limits as $column => $limit) {
             $this->queryBuilder()
@@ -207,7 +203,7 @@ final class AuthManager
      */
     private function recordUse(array $row, int $now): void
     {
-        $limit = $this->databaseTimestamp($now - self::LAST_USE_INTERVAL_SECONDS);
+        $limit = $this->databaseTimestamp($now - AuthConfig::LAST_USE_INTERVAL_SECONDS);
 
         if ($row['last_used_at'] > $limit) {
             return;

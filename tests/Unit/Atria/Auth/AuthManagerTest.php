@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Atria\Http\Response;
+use Atria\Modules\Auth\AuthConfig;
 use Atria\Modules\Auth\Data\AuthenticatedPrincipal;
 use Atria\Modules\Auth\Exceptions\InvalidCredentialsException;
 use Atria\Modules\Auth\PasswordHasher;
@@ -214,6 +215,28 @@ test('the validity does not depend on the PHP time zone', function (string $entr
     'to the west' => ['Pacific/Kiritimati', 'Pacific/Pago_Pago'],
     'to the east' => ['Pacific/Pago_Pago', 'Pacific/Kiritimati'],
 ]);
+
+test('the login limits come from the configuration', function () {
+    $auth = new AuthFixture(config: new AuthConfig(loginIdleSeconds: 3600, loginMaxSeconds: 5400));
+    $auth->now = gmmktime(12, 0, 0, 1, 1, 2027);
+    $userId = $auth->addUser();
+    $response = new Response();
+    $auth->manager->attempt(AuthFixture::request(), $response, 'ana@example.com', 'secret');
+    $token = AuthFixture::token($response);
+
+    expect($response->getCookies()[0])->toContain('Expires=Fri, 01 Jan 2027 13:30:00 GMT');
+
+    $unused = $auth->enter();
+    $auth->now += 3599;
+    expect($auth->userIdFor($token))->toBe($userId);
+
+    $auth->now += 1;
+    expect($auth->userIdFor($unused))->toBeNull()
+        ->and($auth->userIdFor($token))->toBe($userId);
+
+    $auth->now += 1800;
+    expect($auth->userIdFor($token))->toBeNull();
+});
 
 test('entering deletes the expired logins of that user only', function () {
     $auth = new AuthFixture();
