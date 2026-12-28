@@ -43,6 +43,9 @@ abstract class SqlQueryBuilder implements QueryBuilder
     /** @var array<int, string> Valid comparison operators accepted by where(). Override in a subclass to extend/restrict. */
     protected const VALID_OPERATORS = ['=', '!=', '<', '>', '<=', '>=', 'LIKE', 'IN', 'NOT IN'];
 
+    /** @var array<int, string> Valid operators accepted by join() and leftJoin(). Override in a subclass to extend/restrict. */
+    protected const VALID_JOIN_OPERATORS = ['=', '!=', '<>', '<', '>', '<=', '>='];
+
     public function __construct(DatabaseConnection $dbConnection)
     {
         $this->dbConnection = $dbConnection;
@@ -138,18 +141,33 @@ abstract class SqlQueryBuilder implements QueryBuilder
 
     public function join(string $table, string $first, string $operator, string $second): self
     {
+        $this->assertJoinOperator($operator);
         $this->joins[] = "INNER JOIN {$table} ON {$first} {$operator} {$second}";
         return $this;
     }
 
     public function leftJoin(string $table, string $first, string $operator, string $second): self
     {
+        $this->assertJoinOperator($operator);
         $this->joins[] = "LEFT JOIN {$table} ON {$first} {$operator} {$second}";
         return $this;
     }
 
+    private function assertJoinOperator(string $operator): void
+    {
+        if (!in_array($operator, static::VALID_JOIN_OPERATORS, true)) {
+            throw new \InvalidArgumentException("Invalid join operator: {$operator}");
+        }
+    }
+
     public function orderBy(string $column, string $direction = 'ASC'): self
     {
+        $direction = strtoupper($direction);
+
+        if ($direction !== 'ASC' && $direction !== 'DESC') {
+            throw new \InvalidArgumentException("Invalid order direction: {$direction}");
+        }
+
         $this->orderBy[] = "{$column} {$direction}";
         return $this;
     }
