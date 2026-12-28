@@ -5,8 +5,8 @@
 # Atria Core
 
 Atria Core is the PHP runtime behind the Atria framework. It provides HTTP routing,
-dependency injection, configuration, SQL database drivers (PostgreSQL, SQLite, MySQL/MariaDB) with portable migrations, auth, CSRF, views, Vite,
-Mercure, and FrankenPHP Go extension sources.
+dependency injection, configuration, SQL database drivers (PostgreSQL, SQLite, MySQL/MariaDB) with portable migrations, auth, CSRF, views,
+Mercure, an optional Vite integration, and FrankenPHP Go extension sources.
 
 ## Developer Documentation
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Atria\Modules\View;
 
 use Atria\Modules\Csrf\CsrfManager;
+use Atria\Modules\Vite\Exceptions\ViteNotConfiguredException;
 use Atria\Modules\Vite\ViteManager;
 use Atria\Modules\View\Exceptions\InvalidViewPathException;
 use Atria\Modules\View\Exceptions\ViewNotFoundException;
@@ -21,7 +22,7 @@ final class ViewManager
     public function __construct(
         private readonly ViewConfig $config,
         private readonly CsrfManager $csrfManager,
-        private readonly ViteManager $viteManager,
+        private readonly ?ViteManager $viteManager = null,
     ) {}
 
     /** @param array<string, mixed> $data */
@@ -123,14 +124,27 @@ final class ViewManager
     {
         return $this->e($this->csrfManager->currentToken());
     }
+
+    /** @throws ViteNotConfiguredException when the application has no config/vite.php */
     public function viteTags(): string
     {
-        return $this->viteManager->tags();
+        return $this->vite()->tags();
     }
-    /** @param array<int, string>|string $entries */
+
+    /**
+     * @param array<int, string>|string $entries
+     * @throws ViteNotConfiguredException when the application has no config/vite.php
+     */
     public function viteTagsFor(array|string $entries, bool $includeDevClient = false): string
     {
-        return $this->viteManager->tagsFor($entries, $includeDevClient);
+        return $this->vite()->tagsFor($entries, $includeDevClient);
+    }
+
+    private function vite(): ViteManager
+    {
+        return $this->viteManager ?? throw new ViteNotConfiguredException(
+            'Vite is not configured. Create config/vite.php to enable it, or remove viteTags()/viteTagsFor() from your views.',
+        );
     }
 
     private function resolvePath(string $name): string

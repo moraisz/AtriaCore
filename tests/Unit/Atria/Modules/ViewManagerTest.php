@@ -3,8 +3,7 @@
 declare(strict_types=1);
 
 use Atria\Modules\Csrf\CsrfManager;
-use Atria\Modules\Vite\ViteConfig;
-use Atria\Modules\Vite\ViteManager;
+use Atria\Modules\Vite\Exceptions\ViteNotConfiguredException;
 use Atria\Modules\View\ViewConfig;
 use Atria\Modules\View\Exceptions\InvalidViewPathException;
 use Atria\Modules\View\Exceptions\ViewNotFoundException;
@@ -15,7 +14,6 @@ function createView(string $viewsPath): ViewManager
     return new ViewManager(
         new ViewConfig($viewsPath),
         new CsrfManager(),
-        new ViteManager(new ViteConfig([], '/', sys_get_temp_dir())),
     );
 }
 
@@ -181,6 +179,23 @@ test('render throws on path traversal attempt', function () {
         rmdir($tmpDir);
     }
 });
+
+test('vite helpers throw when Vite is not configured', function (string $helper) {
+    $tmpDir = sys_get_temp_dir() . '/atria-core_view_test_' . uniqid();
+    mkdir($tmpDir);
+    file_put_contents($tmpDir . '/page.php', '<?php $this->extends("layout"); ?>');
+    file_put_contents($tmpDir . '/layout.php', "<head><?= \$this->{$helper} ?></head>");
+    $bufferLevel = ob_get_level();
+
+    try {
+        expect(fn() => createView($tmpDir)->render('page'))
+            ->toThrow(ViteNotConfiguredException::class, 'Create config/vite.php to enable it');
+        expect(ob_get_level())->toBe($bufferLevel);
+    } finally {
+        array_map('unlink', glob($tmpDir . '/*.*') ?: []);
+        rmdir($tmpDir);
+    }
+})->with(['viteTags()', 'viteTagsFor("main.js")']);
 
 test('e memory leak across repeated calls', function () {
     gc_collect_cycles();

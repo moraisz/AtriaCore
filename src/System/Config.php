@@ -371,13 +371,23 @@ class Config
             fn() => new ViewManager(
                 $config,
                 $this->requireService($container, CsrfManager::class),
-                $this->requireService($container, ViteManager::class),
+                $container->has(ViteManager::class)
+                    ? $this->requireService($container, ViteManager::class)
+                    : null,
             ),
         );
     }
 
+    /**
+     * Registers the Vite module only when the application opts in by creating
+     * config/vite.php.
+     */
     private function configureVite(Container $container): void
     {
+        if (!is_file($this->viteConfigPath)) {
+            return;
+        }
+
         /** @var array<string, mixed> $viteConfig */
         $viteConfig = require $this->viteConfigPath;
 

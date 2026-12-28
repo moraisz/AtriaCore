@@ -41,7 +41,8 @@ They also need the `pgsql` and `mysqli` extensions. CI provides both services, a
 `composer ci` (below) provides them locally.
 
 Avoid requiring Docker or FrankenPHP when a fake runtime, mock, or fixture can verify the
-Core contract. For view tests that invoke Vite helpers, choose the fixture mode explicitly:
+Core contract. View tests need no Vite setup unless they invoke the Vite helpers. Those
+tests must configure a `ViteManager` and choose the fixture mode explicitly:
 
 - Create a `hot` file for development-mode tags.
 - Create a valid manifest for production-mode tags.

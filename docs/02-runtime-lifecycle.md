@@ -12,7 +12,8 @@ $app->run();
 
 `App::run()` creates a `Container` and `Router`, then asks `Config` to configure them.
 The configuration loader reads application-owned PHP files for the container, database,
-FrankenPHP, Mercure, routes, auth, views, and Vite.
+FrankenPHP, Mercure, routes, auth, and views. `config/vite.php` is optional: the Vite
+module is registered only when that file exists.
 
 The CLI entry point follows the same configuration model. `bin/atria` creates an `App`
 using the current project's `config/` directory and calls `App::handleCommand()`, which
