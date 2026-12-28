@@ -243,6 +243,47 @@ test('where throws on invalid operator', function () {
     $qb->where('id', '??', 1);
 })->throws(\InvalidArgumentException::class);
 
+test('orderBy accepts ASC and DESC in any case', function (string $direction, string $expected) {
+    $qb = new PgSqlQueryBuilder(new MockDatabaseConnection());
+
+    expect($qb->select(['*'])->from('users')->orderBy('name', $direction)->getQuery())
+        ->toBe("SELECT * FROM users ORDER BY name {$expected}");
+})->with([
+    ['ASC', 'ASC'],
+    ['desc', 'DESC'],
+    ['Desc', 'DESC'],
+]);
+
+test('orderBy rejects any other direction', function (string $direction) {
+    new PgSqlQueryBuilder(new MockDatabaseConnection())->orderBy('name', $direction);
+})->with([
+    'injected SQL' => ['ASC; DROP TABLE users --'],
+    'injected expression' => ['ASC, (SELECT password FROM users LIMIT 1)'],
+    'trailing newline' => ["DESC\n"],
+    'empty' => [''],
+])->throws(\InvalidArgumentException::class, 'Invalid order direction');
+
+test('joins accept comparison operators', function (string $operator) {
+    $qb = new PgSqlQueryBuilder(new MockDatabaseConnection());
+
+    $qb->select(['*'])
+        ->from('users u')
+        ->join('profiles p', 'u.id', $operator, 'p.user_id')
+        ->leftJoin('posts t', 'u.id', $operator, 't.user_id');
+
+    expect($qb->getQuery())->toBe(
+        "SELECT * FROM users u INNER JOIN profiles p ON u.id {$operator} p.user_id LEFT JOIN posts t ON u.id {$operator} t.user_id",
+    );
+})->with(['=', '!=', '<>', '<', '>', '<=', '>=']);
+
+test('joins reject any other operator', function (string $method, string $operator) {
+    new PgSqlQueryBuilder(new MockDatabaseConnection())->{$method}('profiles p', 'u.id', $operator, 'p.user_id');
+})->with(['join', 'leftJoin'])->with([
+    'injected SQL' => ['= u.id OR 1=1 --'],
+    'list operator' => ['IN'],
+    'empty' => [''],
+])->throws(\InvalidArgumentException::class, 'Invalid join operator');
+
 test('createIndex executes raw SQL on connection', function () {
     $conn = new MockDatabaseConnection();
     $qb = new PgSqlQueryBuilder($conn);
