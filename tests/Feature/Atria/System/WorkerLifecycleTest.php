@@ -116,6 +116,8 @@ final class WorkerLifecycleFakeRuntime implements WorkerRuntime
 
         return $this->paths !== [];
     }
+
+    public function sendEarlyHints(array $links): void {}
 }
 
 final class WorkerLifecycleResettable implements Resettable
