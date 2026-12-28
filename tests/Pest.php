@@ -54,3 +54,4 @@ require __DIR__ . '/MockQueryBuilder.php';
 require __DIR__ . '/MockDatabaseConnection.php';
 require __DIR__ . '/AuthFixture.php';
 require __DIR__ . '/CountingHasher.php';
+require __DIR__ . '/SlowHasher.php';

@@ -11,7 +11,9 @@ use Atria\Http\Exceptions\HttpException;
 use Atria\Http\Request;
 use Atria\Http\Response;
 use Atria\Modules\Auth\Data\AuthenticatedPrincipal;
+use Atria\Modules\Auth\Exceptions\AuthenticationException;
 use Atria\Modules\Auth\Exceptions\InvalidCredentialsException;
+use Atria\Modules\Auth\Exceptions\InvalidPasswordException;
 use Atria\Modules\Auth\Exceptions\TooManyAttemptsException;
 
 /**
@@ -77,17 +79,15 @@ final class AuthManager
             throw new InvalidCredentialsException();
         }
 
-        if ($this->passwordHasher->needsRehash($storedHash)) {
-            // The old hash in the condition keeps a password changed meanwhile
-            $this->queryBuilder()
-                ->update('users')
-                ->set(['password_hash' => $this->passwordHasher->hash($password)])
-                ->where('id', '=', $user->id)
-                ->where('password_hash', '=', $storedHash)
-                ->execute();
-        }
+        $newHash = $this->passwordHasher->needsRehash($storedHash) ? $this->passwordHasher->hash($password) : null;
 
-        $this->login($user, $request, $response);
+        $this->withCurrentPassword(
+            $user->id,
+            $password,
+            $storedHash,
+            $newHash,
+            fn() => $this->login($user, $request, $response),
+        );
 
         return $user;
     }
@@ -202,13 +202,64 @@ final class AuthManager
         $token = $this->token($request);
 
         if ($token !== null) {
-            $this->queryBuilder()
-                ->deleteFrom('logins')
-                ->where('token_hash', '=', $this->hashToken($token))
-                ->execute();
+            $this->deleteLogins($this->selectLogins()->where('token_hash', '=', $this->hashToken($token)));
         }
 
         $this->clearCookie($response);
+    }
+
+    /**
+     * Changes the password of the request's user and ends their other logins, or does
+     * neither. Of simultaneous changes from the same password, only one is accepted.
+     *
+     * @throws AuthenticationException When the request has no valid login.
+     * @throws InvalidPasswordException When the new password does not satisfy the rule.
+     * @throws InvalidCredentialsException When the current password is wrong.
+     * @throws TooManyAttemptsException
+     */
+    public function changePassword(
+        Request $request,
+        #[\SensitiveParameter]
+        string $current,
+        #[\SensitiveParameter]
+        string $new,
+    ): void {
+        $user = $this->requireUser($request);
+        new PasswordRule($this->config->passwordMinLength)->check($new);
+
+        $storedHash = $this->storedHash($user->id);
+
+        // Outside the transaction, which would hide the attempt from parallel ones and
+        // forget it on a rollback
+        if (!$this->checkPassword($request, $user->email, $current, $storedHash)) {
+            throw new InvalidCredentialsException();
+        }
+
+        $this->withCurrentPassword(
+            $user->id,
+            $current,
+            $storedHash,
+            $this->passwordHasher->hash($new),
+            fn() => $this->deleteOtherLogins($user->id, $request),
+        );
+    }
+
+    /**
+     * Ends the logins of the request's user, except the one of the request.
+     *
+     * @throws AuthenticationException When the request has no valid login.
+     */
+    public function logoutOthers(Request $request): void
+    {
+        $this->deleteOtherLogins($this->requireUser($request)->id, $request);
+    }
+
+    /**
+     * Ends all the logins of the user.
+     */
+    public function logoutEverywhere(int $userId): void
+    {
+        $this->deleteLogins($this->selectLogins()->where('user_id', '=', $userId));
     }
 
     /**
@@ -254,6 +305,65 @@ final class AuthManager
         );
     }
 
+    /**
+     * Runs the callback, and stores the new hash if there is one, in a transaction where
+     * the password that was checked is still the one of the user. Without this, someone
+     * entering with the old password during a change could keep a login after it.
+     *
+     * @param Closure(): void $callback
+     * @throws InvalidCredentialsException When the password changed after the check.
+     */
+    private function withCurrentPassword(
+        int $userId,
+        #[\SensitiveParameter]
+        string $password,
+        string $checkedHash,
+        ?string $newHash,
+        Closure $callback,
+    ): void {
+        $this->queryBuilder()->transaction(function () use ($userId, $password, $checkedHash, $newHash, $callback): void {
+            // Changes nothing, but locks the row in every database: from here on, changes and
+            // entries of this user wait for each other, and the hash read next is the latest
+            $this->queryBuilder()->update('users')->set(['id' => $userId])->where('id', '=', $userId)->execute();
+            $storedHash = $this->storedHash($userId);
+
+            // Another hash may be of the same password, updated by a parallel entry
+            if ($storedHash !== $checkedHash && !$this->passwordHasher->verify($password, $storedHash)) {
+                throw new InvalidCredentialsException();
+            }
+
+            if ($newHash !== null) {
+                $this->queryBuilder()
+                    ->update('users')
+                    ->set(['password_hash' => $newHash])
+                    ->where('id', '=', $userId)
+                    ->execute();
+            }
+
+            $callback();
+        });
+    }
+
+    /** The hash of the user's password, or '' without one, which no password matches. */
+    private function storedHash(int $userId): string
+    {
+        $hash = $this->queryBuilder()
+            ->select(['password_hash'])
+            ->from('users')
+            ->where('id', '=', $userId)
+            ->first()['password_hash'] ?? null;
+
+        return is_string($hash) ? $hash : '';
+    }
+
+    /**
+     * @throws AuthenticationException
+     */
+    private function requireUser(Request $request): AuthenticatedPrincipal
+    {
+        return $this->authenticate($request) ?? throw new AuthenticationException('Unauthenticated.');
+    }
+
     private function queryBuilder(): QueryBuilder
     {
         return ($this->queryBuilderResolver)();
@@ -269,11 +379,35 @@ final class AuthManager
         $limits = ['expires_at' => $now, 'last_used_at' => $now - $this->config->loginIdleSeconds];
 
         foreach ($limits as $column => $limit) {
-            $this->queryBuilder()
-                ->deleteFrom('logins')
+            $this->deleteLogins(
+                $this->selectLogins()
+                    ->where('user_id', '=', $userId)
+                    ->where($column, '<=', $this->databaseTimestamp($limit)),
+            );
+        }
+    }
+
+    private function deleteOtherLogins(int $userId, Request $request): void
+    {
+        $this->deleteLogins(
+            $this->selectLogins()
                 ->where('user_id', '=', $userId)
-                ->where($column, '<=', $this->databaseTimestamp($limit))
-                ->execute();
+                ->where('token_hash', '!=', $this->hashToken((string) $this->token($request))),
+        );
+    }
+
+    private function selectLogins(): QueryBuilder
+    {
+        return $this->queryBuilder()->select(['id'])->from('logins');
+    }
+
+    /**
+     * Deletes by id, because deletes by different indexes, in parallel, can deadlock.
+     */
+    private function deleteLogins(QueryBuilder $logins): void
+    {
+        foreach ($logins->execute() as $login) {
+            $this->queryBuilder()->deleteFrom('logins')->where('id', '=', $login['id'])->execute();
         }
     }
 

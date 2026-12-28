@@ -114,6 +114,12 @@ final class AuthFixture
         return $this->manager->authenticate(self::request(['login_token' => $token]))?->id;
     }
 
+    /** Changes the password in a request of the login with that token. */
+    public function changePassword(string $token, string $current, string $new, string $ip = '192.0.2.1'): void
+    {
+        $this->manager->changePassword(self::request(['login_token' => $token], ['REMOTE_ADDR' => $ip]), $current, $new);
+    }
+
     /** The value of the last login cookie in the response. */
     public static function token(Response $response): string
     {

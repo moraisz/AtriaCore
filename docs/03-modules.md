@@ -236,6 +236,19 @@ ones. All its dates are in UTC, whatever the time zone of PHP or of the database
 | `login($principal, $request, $response)` | Creates a login for a user the application already verified, such as after a registration. |
 | `authenticate($request)` | Returns the `AuthenticatedPrincipal` of the request, or `null`. |
 | `logout($request, $response)` | Ends the login of the request and clears its cookie. |
+| `changePassword($request, $current, $new)` | Changes the password of the request's user, keeps the login of the request and ends the others. |
+| `logoutOthers($request)` | Ends the other logins of the request's user. |
+| `logoutEverywhere($userId)` | Ends all the logins of a user. |
+
+`changePassword()` changes the password and ends the other logins in one transaction, so
+both happen or neither does. It throws `InvalidPasswordException` (422) when the new password
+does not satisfy the rule below, `InvalidCredentialsException` when the current one is wrong
+and `TooManyAttemptsException` above the limit, which it shares with `attempt()`. Of two
+changes at the same time, the second is refused with `InvalidCredentialsException`, because
+its current password is no longer the current one, and its login ends if it is another one.
+In the same way, someone entering with the old password during a change is either refused
+or has the login ended by it. `changePassword()` and `logoutOthers()` throw an
+`AuthenticationException` (401) when the request has no valid login.
 
 A new password needs at least `password.min_length` characters, an integer from 1 to 72,
 and at most 72 bytes, because bcrypt ignores the rest; there is no rule about its composition. Without `mbstring`, the minimum counts bytes. `PasswordRule::check()`
@@ -260,8 +273,8 @@ usually owns all those addresses; an IPv4-mapped IPv6 address counts as its IPv4
 `Request::getClientIp()` still returns the full address.
 
 The `login_attempts` table stores only SHA-256 hashes of the email and IP (or prefix), and later attempts
-delete the expired rows. Do not call `attempt()` inside a transaction: parallel attempts would
-not see it, and a rollback would forget it. Behind a proxy, the limits need its address in the
+delete the expired rows. Do not call `attempt()` or `changePassword()` inside a transaction:
+parallel attempts would not see it, and a rollback would forget it. Behind a proxy, the limits need its address in the
 trusted proxies, or all visitors share the IP of the proxy. To show the message in another
 language, catch the exception and throw a new one with the same `retryAfter`; `minutes()` has
 the wait rounded up.
