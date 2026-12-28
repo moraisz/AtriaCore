@@ -461,6 +461,9 @@ class Config
     {
         $cookies = is_array($this->authConfig['cookies'] ?? null) ? $this->authConfig['cookies'] : [];
         $tables = is_array($this->authConfig['tables'] ?? null) ? $this->authConfig['tables'] : [];
+        $attempts = is_array($this->authConfig['attempts'] ?? null) ? $this->authConfig['attempts'] : [];
+        // Anything else becomes 0, which AuthConfig refuses: a typo must not go unnoticed
+        $whole = static fn(mixed $value): int => filter_var($value, FILTER_VALIDATE_INT) ?: 0;
 
         return new AuthConfig(
             driver: is_string($this->authConfig['driver'] ?? null) ? $this->authConfig['driver'] : 'off',
@@ -471,6 +474,9 @@ class Config
             redirectGuestTo: is_string($this->authConfig['redirect_guest_to'] ?? null) ? $this->authConfig['redirect_guest_to'] : '/login',
             redirectAuthenticatedTo: is_string($this->authConfig['redirect_authenticated_to'] ?? null) ? $this->authConfig['redirect_authenticated_to'] : '/',
             usersTable: is_string($tables['users'] ?? null) ? $tables['users'] : 'users',
+            attemptsPerEmail: $whole($attempts['per_email'] ?? 5),
+            attemptsPerIp: $whole($attempts['per_ip'] ?? 50),
+            attemptsWindow: $whole($attempts['window'] ?? 900),
         );
     }
 }

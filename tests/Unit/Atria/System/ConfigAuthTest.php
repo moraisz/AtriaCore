@@ -142,3 +142,24 @@ test('migration paths include core auth migrations only for the standard driver'
     expect(array_map('realpath', $standardPaths))->toContain($authMigrationsPath);
     expect(array_map('realpath', $customPaths))->not->toContain($authMigrationsPath);
 });
+
+test('the attempt limits come from config/auth.php', function (array $attempts, array $expected) {
+    $config = new Config(atriaConfigPath());
+    $reflection = new ReflectionClass($config);
+    $reflection->getProperty('authConfig')->setValue($config, ['attempts' => $attempts] + require atriaConfigPath() . '/auth.php');
+
+    $auth = $reflection->getMethod('buildAuthConfig')->invoke($config);
+
+    expect([$auth->attemptsPerEmail, $auth->attemptsPerIp, $auth->attemptsWindow])->toBe($expected);
+})->with([
+    'default' => [[], [5, 50, 900]],
+    'configured' => [['per_email' => '3', 'per_ip' => 30, 'window' => 60], [3, 30, 60]],
+]);
+
+test('an invalid attempt limit is refused', function (mixed $value) {
+    $config = new Config(atriaConfigPath());
+    $reflection = new ReflectionClass($config);
+    $reflection->getProperty('authConfig')->setValue($config, ['attempts' => ['per_ip' => $value]] + require atriaConfigPath() . '/auth.php');
+
+    expect(fn() => $reflection->getMethod('buildAuthConfig')->invoke($config))->toThrow(InvalidArgumentException::class);
+})->with([0, -1, 'many', '']);

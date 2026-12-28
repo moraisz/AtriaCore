@@ -49,9 +49,15 @@ final class HttpExceptionHandler
             return new Response()->redirect($this->redirectPath($request));
         }
 
-        return new Response()->json([
+        $response = new Response()->json([
             'error' => $exception->getMessage(),
         ], $statusCode);
+
+        foreach ($exception instanceof HttpException ? $exception->getHeaders() : [] as $name => $value) {
+            $response->setHeader($name, $value);
+        }
+
+        return $response;
     }
 
     /**

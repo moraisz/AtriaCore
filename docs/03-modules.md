@@ -198,7 +198,7 @@ All its dates are in UTC, whatever the time zone of PHP or of the database.
 
 | `AuthManager` method | Purpose |
 | --- | --- |
-| `attempt($request, $response, $email, $password)` | Checks the credentials and creates a login; throws `InvalidCredentialsException`. |
+| `attempt($request, $response, $email, $password)` | Checks the credentials and creates a login; throws `InvalidCredentialsException` or `TooManyAttemptsException`. |
 | `login($principal, $request, $response)` | Creates a login for a user the application already verified, such as after a registration. |
 | `authenticate($request)` | Returns the `AuthenticatedPrincipal` of the request, or `null`. |
 | `logout($request, $response)` | Ends the login of the request and clears its cookie. |
@@ -207,6 +207,26 @@ All its dates are in UTC, whatever the time zone of PHP or of the database.
 attributes. Without a valid login it redirects clients that accept HTML and answers 401 in
 JSON to the others. `GuestMiddleware` redirects users who already have a login. Only routes
 with one of these middlewares query the database for the login.
+
+Password checks are limited to 5 failures per email and IP and 50 per IP in 15 minutes.
+Above that the password is not checked: `TooManyAttemptsException` answers 429 with
+`Retry-After`, and a form returns to its page with a message that says how long to wait.
+Entering clears the failures of the email and IP. `config/auth.php` changes the limits:
+
+```php
+'attempts' => [
+    'per_email' => 5, // per email and IP
+    'per_ip' => 50,
+    'window' => 900,  // seconds
+],
+```
+
+The `login_attempts` table stores only SHA-256 hashes of the email and IP, and later attempts
+delete the expired rows. Do not call `attempt()` inside a transaction: parallel attempts would
+not see it, and a rollback would forget it. Behind a proxy, the limits need its address in the
+trusted proxies, or all visitors share the IP of the proxy. To show the message in another
+language, catch the exception and throw a new one with the same `retryAfter`; `minutes()` has
+the wait rounded up.
 
 The supplied migrations are included only with the `standard` driver. Migrating from 1.x
 drops `refresh_tokens`, so every user has to enter again.

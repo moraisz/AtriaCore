@@ -15,6 +15,9 @@ final class AuthConfig
         public string $redirectGuestTo,
         public string $redirectAuthenticatedTo,
         public string $usersTable,
+        public int $attemptsPerEmail = 5,
+        public int $attemptsPerIp = 50,
+        public int $attemptsWindow = 900,
     ) {
         if (!in_array($this->driver, ['standard', 'custom', 'off'], true)) {
             throw new \InvalidArgumentException('Auth driver must be standard, custom, or off.');
@@ -34,6 +37,10 @@ final class AuthConfig
 
         if ($this->driver !== 'off' && $this->usersTable === '') {
             throw new \InvalidArgumentException('Auth users table name must be non-empty when auth is enabled.');
+        }
+
+        if (min($this->attemptsPerEmail, $this->attemptsPerIp, $this->attemptsWindow) < 1) {
+            throw new \InvalidArgumentException('Auth attempt limits and their window must be whole numbers above zero.');
         }
     }
 
