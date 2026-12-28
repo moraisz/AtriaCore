@@ -296,6 +296,17 @@ class Request
         return is_string($protocol) ? $protocol : '';
     }
 
+    /**
+     * The IP address of the client, or an empty string outside an HTTP request. The
+     * server resolves it, also behind a trusted proxy: forwarded headers are not read.
+     */
+    public function getClientIp(): string
+    {
+        $address = $this->server['REMOTE_ADDR'] ?? null;
+
+        return is_string($address) ? $address : '';
+    }
+
     private function valueAsInt(mixed $value, ?int $default, ?int $min): ?int
     {
         if ($value === null || $value === '') {
