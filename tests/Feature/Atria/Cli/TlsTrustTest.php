@@ -78,7 +78,6 @@ afterAll(function () {
 });
 
 beforeEach(function () {
-    putenv('AUTH_DRIVER=off');
     putenv('MERCURE_ENABLED=0');
 
     $this->address = $GLOBALS['caddyAdmin']['address'];
@@ -95,7 +94,6 @@ beforeEach(function () {
 });
 
 afterEach(function () {
-    putenv('AUTH_DRIVER');
     putenv('MERCURE_ENABLED');
 
     $files = new RecursiveIteratorIterator(

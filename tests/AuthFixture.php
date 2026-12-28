@@ -30,7 +30,7 @@ final class AuthFixture
     public function __construct(
         PasswordHasher $passwordHasher = new PasswordHasher(),
         ?Closure $queryBuilder = null,
-        int $passwordMinLength = 12,
+        AuthConfig $config = new AuthConfig(),
     ) {
         if ($queryBuilder === null) {
             $connection = new SqliteConnection(['database' => ':memory:']);
@@ -43,22 +43,7 @@ final class AuthFixture
         }
 
         $this->queryBuilder = $queryBuilder;
-        $this->manager = new AuthManager($queryBuilder, self::config($passwordMinLength), $passwordHasher, fn(): int => $this->now);
-    }
-
-    public static function config(int $passwordMinLength = 12): AuthConfig
-    {
-        return new AuthConfig(
-            driver: 'standard',
-            secret: 'test-secret',
-            loginCookie: 'login_token',
-            cookieSecure: true,
-            cookieSameSite: 'Lax',
-            redirectGuestTo: '/login',
-            redirectAuthenticatedTo: '/',
-            usersTable: 'users',
-            passwordMinLength: $passwordMinLength,
-        );
+        $this->manager = new AuthManager($queryBuilder, $config, $passwordHasher, fn(): int => $this->now);
     }
 
     public function query(): QueryBuilder

@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 use Atria\Cli\CommandRunner;
 use Atria\Http\Session;
-use Atria\Modules\Auth\AuthConfig;
-use Atria\Modules\Auth\AuthManager;
 use Atria\Modules\Mercure\MercureConfig;
 use Atria\Modules\Mercure\MercureManager;
 use Atria\Modules\Mercure\MercurePublisher;
@@ -23,62 +21,16 @@ function atriaConfigPath(): string
 }
 
 beforeEach(function () {
-    putenv('APP_KEY=test-secret');
-    putenv('AUTH_DRIVER=standard');
     putenv('DB_CONNECTION=pgsql');
     putenv('MERCURE_ENABLED=1');
     putenv('MERCURE_SUBSCRIBER_JWT_KEY=test-mercure-secret');
 });
 
 afterEach(function () {
-    putenv('APP_KEY');
-    putenv('AUTH_DRIVER');
     putenv('DB_CONNECTION');
     putenv('MERCURE_ENABLED');
     putenv('MERCURE_SUBSCRIBER_JWT_KEY');
 });
-
-test('configureCli registers auth services when auth driver is active', function () {
-    $container = new Container();
-    $config = new Config(atriaConfigPath());
-
-    $config->configureCli($container);
-
-    expect($container->has(AuthConfig::class))->toBeTrue();
-    expect($container->has(AuthManager::class))->toBeTrue();
-    expect($container->make(AuthConfig::class))->toBeInstanceOf(AuthConfig::class);
-});
-
-test('configureCli does not register auth services when auth driver is off', function () {
-    putenv('AUTH_DRIVER=off');
-
-    $container = new Container();
-    $config = new Config(atriaConfigPath());
-
-    $config->configureCli($container);
-
-    expect($container->has(AuthConfig::class))->toBeFalse();
-    expect($container->has(AuthManager::class))->toBeFalse();
-});
-
-test('the minimum password length comes from the configuration and is checked at boot', function (array $password, ?int $expected) {
-    $config = new Config(atriaConfigPath());
-    $reflection = new ReflectionClass($config);
-    $reflection->getProperty('authConfig')->setValue($config, ['driver' => 'off', 'password' => $password]);
-    $build = fn(): AuthConfig => $reflection->getMethod('buildAuthConfig')->invoke($config);
-
-    if ($expected === null) {
-        expect($build)->toThrow(InvalidArgumentException::class, 'minimum length');
-        return;
-    }
-
-    expect($build()->passwordMinLength)->toBe($expected);
-})->with([
-    'default' => [[], 12],
-    'string of the environment' => [['min_length' => '16'], 16],
-    'not a number' => [['min_length' => 'long'], null],
-    'more than bcrypt reads' => [['min_length' => 73], null],
-]);
 
 test('configureCli registers typed Mercure services', function () {
     $container = new Container();
@@ -127,37 +79,4 @@ test('configureCli registers typed session, view, and Vite services', function (
         ->and($container->make(ViteConfig::class))->toBeInstanceOf(ViteConfig::class)
         ->and($container->make(ViteConfig::class)->basePath)->toBe('/build/')
         ->and($container->make(ViteManager::class))->toBeInstanceOf(ViteManager::class);
-});
-
-test('migration paths include core auth migrations only for the standard driver', function () {
-    $config = new Config(atriaConfigPath());
-    $reflection = new ReflectionClass($config);
-    $authConfigProperty = $reflection->getProperty('authConfig');
-    $configPath = atriaConfigPath();
-    $databaseConfig = require $configPath . '/database.php';
-    $migrationPaths = $reflection->getMethod('migrationPaths');
-
-    $authConfigProperty->setValue($config, require $configPath . '/auth.php');
-    $standardPaths = $migrationPaths->invoke($config, $databaseConfig);
-
-    $authConfigProperty->setValue($config, [
-        'driver' => 'custom',
-        'secret' => 'test-secret',
-        'redirect_guest_to' => '/login',
-        'redirect_authenticated_to' => '/',
-        'cookies' => [
-            'login' => 'login_token',
-            'secure' => true,
-            'same_site' => 'Lax',
-        ],
-        'tables' => [
-            'users' => 'users',
-        ],
-    ]);
-    $customPaths = $migrationPaths->invoke($config, $databaseConfig);
-
-    $authMigrationsPath = realpath(dirname(__DIR__, 4) . '/src/Modules/Auth/Migrations');
-
-    expect(array_map('realpath', $standardPaths))->toContain($authMigrationsPath);
-    expect(array_map('realpath', $customPaths))->not->toContain($authMigrationsPath);
 });

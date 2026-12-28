@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Atria\Modules\Auth\JWT;
+use Atria\Modules\Mercure\JWT;
 use Atria\Modules\Mercure\MercureConfig;
 use Atria\Modules\Mercure\MercureManager;
 

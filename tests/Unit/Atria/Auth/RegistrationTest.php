@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Atria\Database\Exceptions\QueryException;
 use Atria\Http\Exceptions\HttpException;
+use Atria\Modules\Auth\AuthConfig;
 use Atria\Modules\Auth\Data\AuthenticatedPrincipal;
 
 /** The message of the refusal, or null when the user was created. */
@@ -44,7 +45,7 @@ test('a password outside the limits is refused with the limit in the message', f
 ]);
 
 test('the minimum length is configurable', function () {
-    $auth = new AuthFixture(passwordMinLength: 5);
+    $auth = new AuthFixture(config: new AuthConfig(passwordMinLength: 5));
 
     expect(registrationError($auth, 'Ana', 'ana@example.com', 'four'))->toBe('The password must have at least 5 characters.')
         ->and(registrationError($auth, 'Ana', 'ana@example.com', 'five5'))->toBeNull();

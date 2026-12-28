@@ -8,13 +8,11 @@ use Atria\Cli\Output;
 beforeEach(function () {
     $this->database = sys_get_temp_dir() . '/atria-terminal-' . bin2hex(random_bytes(4)) . '.sqlite';
     putenv("ATRIA_TERMINAL_DB={$this->database}");
-    putenv('AUTH_DRIVER=off');
     putenv('MERCURE_ENABLED=0');
 });
 
 afterEach(function () {
     putenv('ATRIA_TERMINAL_DB');
-    putenv('AUTH_DRIVER');
     putenv('MERCURE_ENABLED');
     if (is_file($this->database)) {
         unlink($this->database);
@@ -117,20 +115,4 @@ test('old command names point to the new ones', function () {
 
     expect($code)->toBe(2)
         ->and($out)->toContain('Did you mean "migrate:run"?');
-});
-
-test('configuration errors are reported instead of a PHP fatal error', function () {
-    putenv('AUTH_DRIVER=standard');
-    putenv('AUTH_SECRET=');
-    putenv('APP_KEY=');
-
-    try {
-        [$code, $out] = atria('list');
-    } finally {
-        putenv('AUTH_SECRET');
-        putenv('APP_KEY');
-    }
-
-    expect($code)->toBe(1)
-        ->and($out)->toContain('Could not load the application configuration: Auth secret is required');
 });

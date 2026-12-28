@@ -136,7 +136,6 @@ function workerLifecycleConfigPath(): string
 }
 
 beforeEach(function () {
-    putenv('AUTH_DRIVER=off');
     putenv('DB_CONNECTION=pgsql');
     putenv('MERCURE_ENABLED=0');
     WorkerLifecycleController::$payloadReference = null;
@@ -144,7 +143,6 @@ beforeEach(function () {
 });
 
 afterEach(function () {
-    putenv('AUTH_DRIVER');
     putenv('DB_CONNECTION');
     putenv('MERCURE_ENABLED');
     WorkerLifecycleController::$payloadReference = null;
