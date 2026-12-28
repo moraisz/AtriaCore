@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
+use Atria\Http\Session;
 use Atria\Modules\Auth\AuthConfig;
 use Atria\Modules\Auth\AuthManager;
 use Atria\Modules\Auth\Services\AuthTokenService;
 use Atria\Modules\Mercure\MercureConfig;
 use Atria\Modules\Mercure\MercureManager;
 use Atria\Modules\Mercure\MercurePublisher;
-use Atria\Modules\Csrf\CsrfManager;
 use Atria\Modules\Vite\ViteConfig;
 use Atria\Modules\Vite\ViteManager;
 use Atria\Modules\View\ViewConfig;
@@ -76,11 +76,11 @@ test('configureCli registers typed Mercure services', function () {
     expect($container->make(MercurePublisher::class))->toBeInstanceOf(MercurePublisher::class);
 });
 
-test('configureCli registers typed CSRF, view, and Vite services', function () {
+test('configureCli registers typed session, view, and Vite services', function () {
     $container = new Container();
     new Config(atriaConfigPath())->configureCli($container);
 
-    expect($container->make(CsrfManager::class))->toBeInstanceOf(CsrfManager::class)
+    expect($container->make(Session::class))->toBeInstanceOf(Session::class)
         ->and($container->make(ViewConfig::class))->toBeInstanceOf(ViewConfig::class)
         ->and($container->make(ViewConfig::class)->viewsPath)->toBe(atriaConfigPath() . '/../views')
         ->and($container->make(ViewManager::class))->toBeInstanceOf(ViewManager::class)

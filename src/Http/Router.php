@@ -40,42 +40,48 @@ class Router
      * @param callable(Request, Response): Response|array{class-string, string} $callback
      * @param array<int, class-string> $middleware
      * @param array<string, string>|null $earlyHints Added to the global hints; an empty list turns hints off.
+     * @param bool $csrf False accepts requests from other sites, for routes that do not rely on cookies.
      */
     public function post(
         string $path,
         callable|array $callback,
         array $middleware = [],
         ?array $earlyHints = null,
+        bool $csrf = true,
     ): void {
-        $this->addRoute('POST', $path, $callback, $middleware, $earlyHints);
+        $this->addRoute('POST', $path, $callback, $middleware, $earlyHints, $csrf);
     }
 
     /**
      * @param callable(Request, Response): Response|array{class-string, string} $callback
      * @param array<int, class-string> $middleware
      * @param array<string, string>|null $earlyHints Added to the global hints; an empty list turns hints off.
+     * @param bool $csrf False accepts requests from other sites, for routes that do not rely on cookies.
      */
     public function put(
         string $path,
         callable|array $callback,
         array $middleware = [],
         ?array $earlyHints = null,
+        bool $csrf = true,
     ): void {
-        $this->addRoute('PUT', $path, $callback, $middleware, $earlyHints);
+        $this->addRoute('PUT', $path, $callback, $middleware, $earlyHints, $csrf);
     }
 
     /**
      * @param callable(Request, Response): Response|array{class-string, string} $callback
      * @param array<int, class-string> $middleware
      * @param array<string, string>|null $earlyHints Added to the global hints; an empty list turns hints off.
+     * @param bool $csrf False accepts requests from other sites, for routes that do not rely on cookies.
      */
     public function delete(
         string $path,
         callable|array $callback,
         array $middleware = [],
         ?array $earlyHints = null,
+        bool $csrf = true,
     ): void {
-        $this->addRoute('DELETE', $path, $callback, $middleware, $earlyHints);
+        $this->addRoute('DELETE', $path, $callback, $middleware, $earlyHints, $csrf);
     }
 
     /**
@@ -89,6 +95,7 @@ class Router
         callable|array $callback,
         array $middleware,
         ?array $earlyHints,
+        bool $csrf = true,
     ): void {
         $pattern = preg_replace('/\{([a-zA-Z0-9_]+)\}/', '(?P<$1>[^/]+)', $path);
         $pattern = '#^' . $pattern . '$#';
@@ -102,6 +109,7 @@ class Router
             'middleware' => $middleware,
             // Checked here so a mistake stops the boot, even with the feature off
             'earlyHints' => $earlyHints === null ? null : EarlyHints::links($earlyHints),
+            'csrf' => $csrf,
         ];
         $this->routes[] = $route;
     }
@@ -129,6 +137,10 @@ class Router
                 $routeMethod === $request->getMethod()
                     && preg_match($routePattern, $request->getPath(), $matches)
             ) {
+                if ($route['csrf'] !== false && !CrossSiteCheck::allows($request)) {
+                    return $response->json(['error' => 'Cross-site request refused'], 403);
+                }
+
                 // Remove indexed matches, keep only named parameters
                 $params = array_filter($matches, 'is_string', ARRAY_FILTER_USE_KEY);
                 $request->setParams($params);
