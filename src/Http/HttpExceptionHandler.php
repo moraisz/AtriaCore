@@ -11,6 +11,14 @@ use Atria\Modules\Csrf\CsrfManager;
 
 final class HttpExceptionHandler
 {
+    /** The client only sees these: the exception goes to the log */
+    private const array SERVER_ERRORS = [
+        500 => 'Internal Server Error',
+        502 => 'Bad Gateway',
+        503 => 'Service Unavailable',
+        504 => 'Gateway Timeout',
+    ];
+
     private readonly Session $session;
 
     public function __construct(private readonly CsrfManager $csrfManager, ?Session $session = null)
@@ -20,10 +28,18 @@ final class HttpExceptionHandler
 
     public function handle(\Throwable $exception, ?Request $request): Response
     {
-        if ($exception instanceof MercureTransportException) {
+        $statusCode = match (true) {
+            $exception instanceof MercureTransportException => 502,
+            $exception instanceof HttpException => $exception->getStatusCode(),
+            default => 500,
+        };
+
+        if ($statusCode >= 500) {
+            error_log($this->describe($exception));
+
             return new Response()->json([
-                'error' => $exception->getMessage(),
-            ], 502);
+                'error' => self::SERVER_ERRORS[$statusCode] ?? self::SERVER_ERRORS[500],
+            ], $statusCode);
         }
 
         if (
@@ -35,9 +51,8 @@ final class HttpExceptionHandler
             return new Response()->redirect($this->redirectPath($request));
         }
 
-        $statusCode = $exception instanceof HttpException ? $exception->getStatusCode() : 500;
         $response = new Response()->json([
-            'error' => $statusCode === 500 ? 'Internal Server Error' : $exception->getMessage(),
+            'error' => $exception->getMessage(),
         ], $statusCode);
 
         if (
@@ -48,6 +63,36 @@ final class HttpExceptionHandler
         }
 
         return $response;
+    }
+
+    /**
+     * Describes the exception and what caused it. getTraceAsString() is not used because it
+     * includes the arguments of the calls, which may be passwords or tokens.
+     */
+    private function describe(\Throwable $exception): string
+    {
+        $description = sprintf(
+            '%s: %s in %s:%d',
+            $exception::class,
+            $exception->getMessage(),
+            $exception->getFile(),
+            $exception->getLine(),
+        );
+
+        foreach ($exception->getTrace() as $index => $frame) {
+            $description .= sprintf(
+                "\n#%d %s: %s%s%s()",
+                $index,
+                isset($frame['file'], $frame['line']) ? "{$frame['file']}:{$frame['line']}" : '[internal function]',
+                $frame['class'] ?? '',
+                $frame['type'] ?? '',
+                $frame['function'],
+            );
+        }
+
+        $previous = $exception->getPrevious();
+
+        return $previous === null ? $description : "$description\nCaused by {$this->describe($previous)}";
     }
 
     private function redirectPath(Request $request): string

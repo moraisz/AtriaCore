@@ -30,7 +30,9 @@ For each request, the runtime follows this sequence:
 4. Resolve route middleware and the controller through the container.
 5. Execute middleware around the route callback.
 6. Send the resulting `Atria\Http\Response`.
-7. Route any exception through `HttpExceptionHandler`.
+7. Route any exception through `HttpExceptionHandler`. A 5xx is written with `error_log()`
+   (class, message, file, line, trace without arguments, and causes) and the client
+   receives only a generic message; a 4xx is not logged and its message is sent.
 8. Close the session, if the request opened one, and release request-scoped state in a
    `finally` block.
 

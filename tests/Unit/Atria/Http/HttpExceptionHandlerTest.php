@@ -30,6 +30,16 @@ function exceptionHandler(): HttpExceptionHandler
     return new HttpExceptionHandler(new CsrfManager());
 }
 
+beforeEach(function () {
+    $this->errorLog = (string) tempnam(sys_get_temp_dir(), 'atria-error-log-');
+    $this->previousErrorLog = (string) ini_set('error_log', $this->errorLog);
+});
+
+afterEach(function () {
+    ini_set('error_log', $this->previousErrorLog);
+    unlink($this->errorLog);
+});
+
 test('form http exception stores flash error and redirects back to form', function () {
     unset($_SESSION['error']);
 
@@ -100,7 +110,7 @@ test('route dispatch exception returns generic internal server error', function 
     expect($response->getContent())->not->toContain('Invalid controller');
 });
 
-test('mercure transport exception returns a 502 json response', function () {
+test('mercure transport exception returns a generic 502 json response', function () {
     $response = exceptionHandler()->handle(
         new MercureTransportException('Hub unavailable'),
         exceptionHandlerRequest('POST', '/mercure/publish', true),
@@ -108,5 +118,65 @@ test('mercure transport exception returns a 502 json response', function () {
 
     expect($response->getStatusCode())->toBe(502)
         ->and($response->getHeader('Content-Type'))->toBe('application/json')
-        ->and($response->getContent())->toContain('Hub unavailable');
+        ->and($response->getContent())->toBe('{"error":"Bad Gateway"}')
+        ->and(file_get_contents($this->errorLog))->toContain('Hub unavailable');
 });
+
+test('server error is logged with class, message, file, line and trace', function () {
+    $exception = new RuntimeException('secret details');
+
+    exceptionHandler()->handle($exception, null);
+
+    expect(file_get_contents($this->errorLog))
+        ->toContain('RuntimeException: secret details in ' . __FILE__ . ':' . $exception->getLine())
+        ->toContain('#0 ');
+});
+
+test('logged trace has the calls without their arguments', function () {
+    $previousSetting = ini_set('zend.exception_ignore_args', '0');
+    $failing = static fn(string $password): never => throw new RuntimeException('Expected failure.');
+
+    try {
+        $failing('argument-secret');
+    } catch (RuntimeException $exception) {
+        expect($exception->getTrace()[0]['args'])->toBe(['argument-secret']);
+        exceptionHandler()->handle($exception, null);
+    } finally {
+        ini_set('zend.exception_ignore_args', (string) $previousSetting);
+    }
+
+    expect(file_get_contents($this->errorLog))
+        ->toContain('{closure')
+        ->not->toContain('argument-secret');
+});
+
+test('logged server error includes the exceptions that caused it', function () {
+    $cause = new LogicException('Original cause.');
+
+    exceptionHandler()->handle(new RuntimeException('Wrapper.', previous: $cause), null);
+
+    expect(file_get_contents($this->errorLog))
+        ->toContain('RuntimeException: Wrapper.')
+        ->toContain('Caused by LogicException: Original cause. in ' . __FILE__ . ':' . $cause->getLine());
+});
+
+test('client error is not logged', function () {
+    exceptionHandler()->handle(new HttpException('Not found.', 404), exceptionHandlerRequest('GET', '/missing'));
+    exceptionHandler()->handle(new HttpException('Invalid.', 422), exceptionHandlerRequest('POST', '/form'));
+
+    expect(file_get_contents($this->errorLog))->toBe('');
+});
+
+test('server error thrown as http exception is logged and hidden, also in a form', function (string $method) {
+    unset($_SESSION['error']);
+
+    $response = exceptionHandler()->handle(
+        new HttpException('secret details', 503),
+        exceptionHandlerRequest($method, '/form'),
+    );
+
+    expect($response->getStatusCode())->toBe(503)
+        ->and($response->getContent())->toBe('{"error":"Service Unavailable"}')
+        ->and($_SESSION)->not->toHaveKey('error')
+        ->and(file_get_contents($this->errorLog))->toContain('secret details');
+})->with(['GET', 'POST']);
