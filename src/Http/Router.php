@@ -108,6 +108,7 @@ class Router
                 // Remove indexed matches, keep only named parameters
                 $params = array_filter($matches, 'is_string', ARRAY_FILTER_USE_KEY);
                 $request->setParams($params);
+                $this->sendEarlyHints($request);
 
                 /** @var array<int, class-string> $middlewares */
                 $middlewares = $route['middleware'] ?? [];
@@ -133,6 +134,21 @@ class Router
 
         $html = $view->render("pages/errors/404");
         return $response->html($html, 404);
+    }
+
+    private function sendEarlyHints(Request $request): void
+    {
+        if (!$this->container->has(EarlyHints::class)) {
+            return;
+        }
+
+        $earlyHints = $this->container->make(EarlyHints::class);
+
+        if (!$earlyHints instanceof EarlyHints) {
+            throw new RouteDispatchException('Early hints not available');
+        }
+
+        $earlyHints->send($request);
     }
 
     /**
