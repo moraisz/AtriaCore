@@ -9,6 +9,7 @@ use Atria\Database\Drivers;
 use Atria\Database\Migrator;
 use Atria\Database\Schema\Blueprint;
 use Atria\Database\Schema\Schema;
+use Atria\Modules\Auth\Exceptions\TooManyAttemptsException;
 
 /*
  * Runs against real databases. SQLite always runs in memory; PostgreSQL and
@@ -249,6 +250,26 @@ test('failed attempts block, expire and are cleared by an entry', function (stri
     // Only the 4 failures of the IP still in the window are left
     expect($auth->query()->select(['id'])->from('login_attempts')->execute())->toHaveCount(4);
 })->with('drivers');
+
+test('every spelling of an email that the database matches shares its limit', function (string $driver, ?string $collation, string $variant) {
+    $db = freshIntegrationDatabase($driver);
+    new Migrator(($db['queryBuilder'])(), $db['schema'], dirname(__DIR__, 3) . '/src/Modules/Auth/Migrations')->run();
+    if ($collation !== null) {
+        $db['connection']->execute("ALTER TABLE users MODIFY email VARCHAR(100) CHARACTER SET utf8mb4 COLLATE {$collation} NOT NULL", []);
+    }
+    $auth = new AuthFixture(new CountingHasher(), $db['queryBuilder']);
+    $userId = $auth->addUser();
+    expect($auth->userIdFor($auth->enter($variant)))->toBe($userId);
+
+    $auth->fail(3, $variant);
+    $auth->fail(2);
+
+    expect($auth->refusal($variant))->toBeInstanceOf(TooManyAttemptsException::class)
+        ->and($auth->refusal())->toBeInstanceOf(TooManyAttemptsException::class);
+})->with([
+    'accent, default collation' => ['mysql', null, 'ána@example.com'],
+    'trailing space, padded collation' => ['mysql', 'utf8mb4_unicode_ci', 'ana@example.com '],
+]);
 
 test('any User-Agent header can enter', function (string $driver, string $userAgent, string $stored) {
     $db = freshIntegrationDatabase($driver);

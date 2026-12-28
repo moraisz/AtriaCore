@@ -221,7 +221,12 @@ Entering clears the failures of the email and IP. `config/auth.php` changes the 
 ],
 ```
 
-The `login_attempts` table stores only SHA-256 hashes of the email and IP, and later attempts
+Every spelling of an email that the database matches to the same account, such as one without
+accents in MySQL, shares one limit. An IPv6 client is counted by its /64 prefix, because it
+usually owns all those addresses; an IPv4-mapped IPv6 address counts as its IPv4.
+`Request::getClientIp()` still returns the full address.
+
+The `login_attempts` table stores only SHA-256 hashes of the email and IP (or prefix), and later attempts
 delete the expired rows. Do not call `attempt()` inside a transaction: parallel attempts would
 not see it, and a rollback would forget it. Behind a proxy, the limits need its address in the
 trusted proxies, or all visitors share the IP of the proxy. To show the message in another

@@ -72,6 +72,23 @@ test('the refusal says how long until the next attempt, and refused attempts do 
     expect($auth->userIdFor($auth->enter()))->toBe($userId);
 });
 
+test('addresses of the same client share the limits', function (string $first, string $second, string $other) {
+    $auth = new AuthFixture(new CountingHasher(), config: AuthFixture::config(attemptsPerIp: 6));
+    $userId = $auth->addUser();
+    $auth->fail(5, ip: $first);
+
+    expect($auth->refusal(ip: $second))->toBeInstanceOf(TooManyAttemptsException::class);
+
+    // The email of the sixth failure is another one, so only the IP is over its limit
+    $auth->fail(1, 'bob@example.com', $second);
+    expect($auth->refusal('carol@example.com', $first))->toBeInstanceOf(TooManyAttemptsException::class)
+        ->and($auth->userIdFor($auth->enter(ip: $other)))->toBe($userId);
+})->with([
+    'IPv6 in the same /64' => ['2001:db8:1:2::1', '2001:db8:1:2:ffff:ffff:ffff:ffff', '2001:db8:1:3::1'],
+    'IPv6 with a zone' => ['fe80::1%eth0', 'fe80::2', 'fe80:0:0:1::1'],
+    'IPv4-mapped IPv6 and its IPv4' => ['::ffff:192.0.2.1', '192.0.2.1', '::ffff:192.0.2.2'],
+]);
+
 test('entering clears the failures of the email and IP', function () {
     $auth = new AuthFixture(new CountingHasher());
     $auth->addUser();

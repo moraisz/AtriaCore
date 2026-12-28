@@ -62,9 +62,11 @@ final class AuthManager
 
         // Without a user the password is checked all the same, so the response
         // time does not tell whether the email has an account
+        // The stored email counts for the limits, because the collation of the database
+        // may match other spellings, and each one would have a limit of its own
         $valid = $this->checkPassword(
             $request,
-            $email,
+            is_string($row['email'] ?? null) ? $row['email'] : $email,
             $password,
             $storedHash !== '' ? $storedHash : PasswordHasher::UNKNOWN_USER_HASH,
         );
@@ -191,6 +193,7 @@ final class AuthManager
      * Every password a request sends is checked here, so that all of them count for the
      * same limits.
      *
+     * @param string $email As stored in the database, when the account exists.
      * @throws TooManyAttemptsException
      */
     private function checkPassword(

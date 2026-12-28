@@ -39,10 +39,11 @@ final class AttemptLimiter
     public function check(string $email, string $ip, int $now, Closure $check): bool
     {
         $this->deleteExpired($now);
+        $client = $this->client($ip);
 
         // The separator keeps an empty email from giving the key of the IP
-        $emailKey = hash('sha256', strtolower($email) . '|' . $ip);
-        $ipKey = hash('sha256', $ip);
+        $emailKey = hash('sha256', strtolower($email) . '|' . $client);
+        $ipKey = hash('sha256', $client);
 
         // Counting only after recording makes parallel attempts see each other: some may
         // be refused below the limit, but none is accepted above it
@@ -69,6 +70,26 @@ final class AttemptLimiter
         ]);
 
         return true;
+    }
+
+    /**
+     * What identifies the client in the keys: an IPv4 address, or the /64 prefix of an
+     * IPv6 one, because a client usually owns all the addresses of a /64.
+     */
+    private function client(string $ip): string
+    {
+        // inet_pton() does not read the zone of a link-local address (fe80::1%eth0)
+        $address = explode('%', $ip, 2)[0];
+
+        if (filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) === false) {
+            return $ip;
+        }
+
+        $bytes = (string) inet_pton($address);
+
+        return str_starts_with($bytes, str_repeat("\0", 10) . "\xFF\xFF")
+            ? (string) inet_ntop(substr($bytes, 12))
+            : inet_ntop(substr($bytes, 0, 8) . str_repeat("\0", 8)) . '/64';
     }
 
     /**
