@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace Atria\Database\Contracts;
 
+/**
+ * Values are sent as bindings, but table names, column names and column definitions
+ * enter the SQL unescaped and unvalidated, because expressions such as
+ * `COUNT(*) AS total` are legitimate. Never take them from user input.
+ */
 interface QueryBuilder
 {
     /**
@@ -34,8 +39,9 @@ interface QueryBuilder
      *
      * @param string $table Table to join.
      * @param string $first Column from the first table.
-     * @param string $operator Comparison operator used to join both columns.
+     * @param string $operator Comparison operator used to join both columns: =, !=, <>, <, >, <= or >=.
      * @param string $second Column from the joined table.
+     * @throws \InvalidArgumentException When the operator is not one of these.
      */
     public function join(string $table, string $first, string $operator, string $second): self;
 
@@ -44,8 +50,9 @@ interface QueryBuilder
      *
      * @param string $table Table to join.
      * @param string $first Column from the first table.
-     * @param string $operator Comparison operator used to join both columns.
+     * @param string $operator Comparison operator used to join both columns: =, !=, <>, <, >, <= or >=.
      * @param string $second Column from the joined table.
+     * @throws \InvalidArgumentException When the operator is not one of these.
      */
     public function leftJoin(string $table, string $first, string $operator, string $second): self;
 
@@ -53,7 +60,8 @@ interface QueryBuilder
      * Adds an ORDER BY clause to the query.
      *
      * @param string $column Column name to order by.
-     * @param string $direction Sort direction, either 'ASC' or 'DESC'.
+     * @param string $direction Sort direction, either 'ASC' or 'DESC', in any case.
+     * @throws \InvalidArgumentException When the direction is anything else.
      */
     public function orderBy(string $column, string $direction = 'ASC'): self;
 
