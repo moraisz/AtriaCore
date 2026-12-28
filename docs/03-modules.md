@@ -352,23 +352,6 @@ The Core ships no container image, server binary, or Go code. The application ow
 stubs and Vite assets. Validate changes that depend on the server through the
 application's Docker runtime in addition to the Core test suite.
 
-An application adds Caddy modules in its `config/modules.php`, a map of Go package to
-version:
-
-```php
-return [
-    'github.com/caddyserver/cache-handler' => 'v0.17.0',
-];
-```
-
-- The version is required: a full tag (`v1.2.3`) or a commit hash. Branches, `latest`,
-  and partial tags are rejected, because the same list must always build the same server.
-- The file is read while the image is built, before Composer runs, so it cannot use
-  classes or environment variables. **Rebuild the image after changing it**
-  (`docker compose up --build`); restarting the container is not enough.
-- The file only selects what is compiled. Write each module's directives in the
-  application's `Caddyfile`, as the module's own documentation shows.
-- Mercure, Vulcain, and Brotli stay available. Development and production get the same
-  modules.
-- Without the file, or with an empty list, the image keeps the official binary and
-  compiles nothing. An invalid list stops the build.
+Caddy modules are also up to the application. The Atria application lists them in
+`config/modules.php` and compiles them into the server while its image is built; see "Caddy
+modules" in its `README.md`.
