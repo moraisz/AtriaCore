@@ -29,6 +29,8 @@ final class MySqlLink implements ConnectionLink
     /** Client errors that mean the server connection is gone. */
     private const LOST_CONNECTION_ERRNOS = [2006 => true, 2013 => true, 4031 => true];
 
+    private const DUPLICATE_ENTRY_ERRNO = 1062;
+
     private bool $inTransaction = false;
     private bool $broken = false;
     private bool $busy = false;
@@ -276,7 +278,12 @@ final class MySqlLink implements ConnectionLink
             $sqlState = '08S01';
         }
 
-        return new QueryException($message !== '' ? $message : 'MySQL query failed', $sqlState !== '' ? $sqlState : 'HY000', $previous);
+        return new QueryException(
+            $message !== '' ? $message : 'MySQL query failed',
+            $sqlState !== '' ? $sqlState : 'HY000',
+            $previous,
+            $errno === self::DUPLICATE_ENTRY_ERRNO,
+        );
     }
 
     private static function toParameter(mixed $value): int|float|string|null

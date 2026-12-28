@@ -61,6 +61,25 @@ test('configureCli does not register auth services when auth driver is off', fun
     expect($container->has(AuthManager::class))->toBeFalse();
 });
 
+test('the minimum password length comes from the configuration and is checked at boot', function (array $password, ?int $expected) {
+    $config = new Config(atriaConfigPath());
+    $reflection = new ReflectionClass($config);
+    $reflection->getProperty('authConfig')->setValue($config, ['driver' => 'off', 'password' => $password]);
+    $build = fn(): AuthConfig => $reflection->getMethod('buildAuthConfig')->invoke($config);
+
+    if ($expected === null) {
+        expect($build)->toThrow(InvalidArgumentException::class, 'minimum length');
+        return;
+    }
+
+    expect($build()->passwordMinLength)->toBe($expected);
+})->with([
+    'default' => [[], 12],
+    'string of the environment' => [['min_length' => '16'], 16],
+    'not a number' => [['min_length' => 'long'], null],
+    'more than bcrypt reads' => [['min_length' => 73], null],
+]);
+
 test('configureCli registers typed Mercure services', function () {
     $container = new Container();
     $config = new Config(atriaConfigPath());

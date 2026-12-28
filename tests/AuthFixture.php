@@ -27,8 +27,11 @@ final class AuthFixture
     private Closure $queryBuilder;
 
     /** @param (Closure(): QueryBuilder)|null $queryBuilder */
-    public function __construct(PasswordHasher $passwordHasher = new PasswordHasher(), ?Closure $queryBuilder = null)
-    {
+    public function __construct(
+        PasswordHasher $passwordHasher = new PasswordHasher(),
+        ?Closure $queryBuilder = null,
+        int $passwordMinLength = 12,
+    ) {
         if ($queryBuilder === null) {
             $connection = new SqliteConnection(['database' => ':memory:']);
             $queryBuilder = static fn(): QueryBuilder => new SqliteQueryBuilder($connection);
@@ -40,10 +43,10 @@ final class AuthFixture
         }
 
         $this->queryBuilder = $queryBuilder;
-        $this->manager = new AuthManager($queryBuilder, self::config(), $passwordHasher, fn(): int => $this->now);
+        $this->manager = new AuthManager($queryBuilder, self::config($passwordMinLength), $passwordHasher, fn(): int => $this->now);
     }
 
-    public static function config(): AuthConfig
+    public static function config(int $passwordMinLength = 12): AuthConfig
     {
         return new AuthConfig(
             driver: 'standard',
@@ -54,6 +57,7 @@ final class AuthFixture
             redirectGuestTo: '/login',
             redirectAuthenticatedTo: '/',
             usersTable: 'users',
+            passwordMinLength: $passwordMinLength,
         );
     }
 

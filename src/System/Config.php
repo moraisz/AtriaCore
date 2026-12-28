@@ -461,6 +461,7 @@ class Config
     {
         $cookies = is_array($this->authConfig['cookies'] ?? null) ? $this->authConfig['cookies'] : [];
         $tables = is_array($this->authConfig['tables'] ?? null) ? $this->authConfig['tables'] : [];
+        $password = is_array($this->authConfig['password'] ?? null) ? $this->authConfig['password'] : [];
 
         return new AuthConfig(
             driver: is_string($this->authConfig['driver'] ?? null) ? $this->authConfig['driver'] : 'off',
@@ -471,6 +472,8 @@ class Config
             redirectGuestTo: is_string($this->authConfig['redirect_guest_to'] ?? null) ? $this->authConfig['redirect_guest_to'] : '/login',
             redirectAuthenticatedTo: is_string($this->authConfig['redirect_authenticated_to'] ?? null) ? $this->authConfig['redirect_authenticated_to'] : '/',
             usersTable: is_string($tables['users'] ?? null) ? $tables['users'] : 'users',
+            // A value that is not an integer becomes 0, which AuthConfig refuses
+            passwordMinLength: (int) filter_var($password['min_length'] ?? 12, FILTER_VALIDATE_INT),
         );
     }
 }

@@ -120,7 +120,8 @@ dropped the old one; inside a transaction the error is rethrown.
 `DatabaseConnection::execute()` returns an `Atria\Database\Result` with `rows` and
 `affectedRows`. Every driver raises `Atria\Database\Exceptions\QueryException`, a
 `RuntimeException` whose `sqlState()` holds the SQLSTATE of the failure (class `08` means
-the connection failed). Results keep PHP types: integers, floats, booleans (PostgreSQL)
+the connection failed) and whose `isUniqueViolation()` recognizes a repeated unique value.
+Results keep PHP types: integers, floats, booleans (PostgreSQL)
 and NULL come back as such, while `numeric`/`DECIMAL` values stay strings to keep their
 precision. Queries always use `?` placeholders.
 
@@ -199,9 +200,17 @@ All its dates are in UTC, whatever the time zone of PHP or of the database.
 | `AuthManager` method | Purpose |
 | --- | --- |
 | `attempt($request, $response, $email, $password)` | Checks the credentials and creates a login; throws `InvalidCredentialsException`. |
+| `register($name, $email, $password)` | Creates a user, without a login, and returns its principal; throws an `HttpException` 422 with a message for the visitor. |
 | `login($principal, $request, $response)` | Creates a login for a user the application already verified, such as after a registration. |
 | `authenticate($request)` | Returns the `AuthenticatedPrincipal` of the request, or `null`. |
 | `logout($request, $response)` | Ends the login of the request and clears its cookie. |
+
+A new password needs at least 12 characters (`'password' => ['min_length' => 12]` in
+`config/auth.php`) and at most 72 bytes, because bcrypt ignores the rest; there is no rule
+about its composition. Without `mbstring`, the minimum counts bytes. `PasswordRule::check()`
+applies the same limits elsewhere. An email that already has an account is recognized by
+the unique index of `users`, so simultaneous registrations are safe. An application that
+adds a required column to `users` must give it a default.
 
 `AuthMiddleware` puts the user in the `auth_user`, `auth_user_id` and `auth_email` request
 attributes. Without a valid login it redirects clients that accept HTML and answers 401 in

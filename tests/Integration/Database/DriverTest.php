@@ -2,13 +2,16 @@
 
 declare(strict_types=1);
 
+use Atria\Async\Async;
 use Atria\Database\AbstractClasses\Model;
 use Atria\Database\Contracts\DatabaseConnection;
 use Atria\Database\Contracts\QueryBuilder;
 use Atria\Database\Drivers;
+use Atria\Database\Exceptions\QueryException;
 use Atria\Database\Migrator;
 use Atria\Database\Schema\Blueprint;
 use Atria\Database\Schema\Schema;
+use Atria\Http\Exceptions\HttpException;
 
 /*
  * Runs against real databases. SQLite always runs in memory; PostgreSQL and
@@ -244,6 +247,56 @@ test('any User-Agent header can enter', function (string $driver, string $userAg
     '1000 characters' => [str_repeat('a', 1000), str_repeat('a', 255)],
     'invalid UTF-8' => ["agent \xE9\xFF", 'agent ??'],
 ]);
+
+test('of two registrations with the same email at the same time, one works and the other receives 422', function (string $driver) {
+    $db = freshIntegrationDatabase($driver);
+    new Migrator(($db['queryBuilder'])(), $db['schema'], dirname(__DIR__, 3) . '/src/Modules/Auth/Migrations')->run();
+    $auth = new AuthFixture(queryBuilder: $db['queryBuilder']);
+    $register = static function () use ($auth): int {
+        try {
+            $auth->manager->register('Ana', 'ana@example.com', 'twelve chars');
+
+            return 200;
+        } catch (HttpException $e) {
+            return $e->getStatusCode();
+        }
+    };
+
+    // On PostgreSQL and MySQL each task has its own connection
+    $statuses = Async::concurrently($register, $register);
+    sort($statuses);
+
+    expect($statuses)->toBe([200, 422])
+        ->and($register())->toBe(422)
+        ->and($auth->query()->select(['name', 'email'])->from('users')->execute())
+        ->toBe([['name' => 'Ana', 'email' => 'ana@example.com']]);
+})->with('drivers');
+
+test('only a repeated unique value is a unique violation', function (string $driver) {
+    $db = freshIntegrationDatabase($driver);
+    $db['schema']->create('integration_after', static function (Blueprint $table): void {
+        $table->id();
+        $table->string('code')->unique();
+    });
+    $insert = static function (?string $code) use ($db): ?bool {
+        try {
+            ($db['queryBuilder'])()->insertInto('integration_after', ['code'])->values([$code])->execute();
+
+            return null;
+        } catch (QueryException $e) {
+            return $e->isUniqueViolation();
+        }
+    };
+
+    try {
+        expect($insert('a'))->toBeNull()
+            ->and($insert('a'))->toBeTrue()
+            ->and($insert(null))->toBeFalse()
+            ->and($insert('b'))->toBeNull();
+    } finally {
+        $db['schema']->drop('integration_after');
+    }
+})->with('drivers');
 
 test('dropAllTables removes every table, including ones linked by foreign keys', function (string $driver) {
     $db = freshIntegrationDatabase($driver);

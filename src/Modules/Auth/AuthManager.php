@@ -6,6 +6,8 @@ namespace Atria\Modules\Auth;
 
 use Closure;
 use Atria\Database\Contracts\QueryBuilder;
+use Atria\Database\Exceptions\QueryException;
+use Atria\Http\Exceptions\HttpException;
 use Atria\Http\Request;
 use Atria\Http\Response;
 use Atria\Modules\Auth\Data\AuthenticatedPrincipal;
@@ -22,6 +24,8 @@ final class AuthManager
     private const int MAX_SECONDS = 30 * 86400;
     private const int LAST_USE_INTERVAL_SECONDS = 300;
     private const int USER_AGENT_LENGTH = 255;
+    private const int EMAIL_LENGTH = 100;
+    private const int NAME_LENGTH = 100;
 
     /**
      * @param Closure(): QueryBuilder $queryBuilderResolver
@@ -79,6 +83,49 @@ final class AuthManager
         $this->login($user, $request, $response);
 
         return $user;
+    }
+
+    /**
+     * Creates a user, without a login. The message of the exception is for the visitor.
+     *
+     * @throws HttpException 422 when the data is invalid or the email already has an account.
+     */
+    public function register(
+        string $name,
+        string $email,
+        #[\SensitiveParameter]
+        string $password,
+    ): AuthenticatedPrincipal {
+        // With /u, "." is a whole character and invalid UTF-8 does not match
+        if (preg_match('/^.{0,' . self::NAME_LENGTH . '}$/Dsu', $name) !== 1) {
+            throw new HttpException('The name must be valid text of at most ' . self::NAME_LENGTH . ' characters.', 422);
+        }
+
+        // A valid email is ASCII, so its bytes are its characters
+        if (filter_var($email, FILTER_VALIDATE_EMAIL) !== $email) {
+            throw new HttpException('The email address is invalid.', 422);
+        }
+
+        if (strlen($email) > self::EMAIL_LENGTH) {
+            throw new HttpException('The email address must have at most ' . self::EMAIL_LENGTH . ' characters.', 422);
+        }
+
+        new PasswordRule($this->config->passwordMinLength)->check($password);
+
+        try {
+            $row = $this->queryBuilder()
+                ->insertInto($this->config->usersTable, ['name', 'email', 'password_hash'])
+                ->values([$name, $email, $this->passwordHasher->hash($password)])
+                ->execute()[0] ?? [];
+        } catch (QueryException $e) {
+            // Checking before inserting would let two simultaneous registrations through
+            throw $e->isUniqueViolation()
+                ? new HttpException('This email address already has an account.', 422)
+                : $e;
+        }
+
+        return $this->principalFromRow($row)
+            ?? throw new \RuntimeException('The database did not return the registered user.');
     }
 
     /**

@@ -153,7 +153,10 @@ class SqliteConnection implements DatabaseConnection, Resettable
         } catch (QueryException $e) {
             throw $e;
         } catch (\Exception $e) {
-            throw new QueryException($e->getMessage(), 'HY000', $e);
+            // The exception's code is the same for every constraint
+            $uniqueViolation = str_contains($e->getMessage(), 'UNIQUE constraint failed: ');
+
+            throw new QueryException($e->getMessage(), 'HY000', $e, $uniqueViolation);
         }
     }
 
