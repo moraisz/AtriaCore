@@ -245,6 +245,11 @@ or a valid manifest fixture explicitly.
 `config/mercure.php`. `Response` can receive the manager from the router to support
 Mercure response behavior. Transport failures use the module's dedicated exception.
 
+When Mercure is enabled, `subscribe_jwt_key` must have at least 32 bytes and must not contain
+`CHANGE-ME`; otherwise the HTTP application does not start. `atria key:generate` prints a valid
+key, and the CLI runs without one. The hub's publisher key never reaches the Core: the
+application that configures the hub must check it.
+
 ## CLI
 
 `bin/atria` runs commands through `Atria\Cli\CommandRunner`. Composer installs it as
@@ -268,7 +273,7 @@ may also ship their own short script, like Atria's `./atria`, that requires
 | `migrate:rollback [--steps=N] [--all]` | Roll back the last batches |
 | `migrate:status` | Table of migrations, batches and Ran/Pending |
 | `migrate:fresh [--force]` | Drop every table and migrate again; asks for confirmation, and without a terminal (or with `-n`) runs only with `--force` |
-| `key:generate` | Print a new `APP_KEY` (only the key goes to stdout) |
+| `key:generate` | Print a new random key, such as the Mercure ones (only the key goes to stdout) |
 | `tls:trust [--address=URL]` | Save the root certificate of Caddy's local CA and print how to trust it |
 
 Every command accepts `-h/--help`, `-v/--verbose` (stack traces), `-n/--no-interaction`,

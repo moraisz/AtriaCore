@@ -79,6 +79,7 @@ class Config
         $this->configureDatabase($container);
         $this->configureFranken($container);
         $this->configureMercure($container);
+        $this->assertMercureKey();
         $this->configureCsrf($container);
         $this->configureVite($container);
         $this->configureView($container);
@@ -359,6 +360,17 @@ class Config
                 return new MercurePublisher($this->mercureConfig);
             },
         );
+    }
+
+    /**
+     * Only the HTTP boot checks the key: the CLI must run without a valid one, because
+     * key:generate is what creates it.
+     */
+    private function assertMercureKey(): void
+    {
+        if ($this->mercureConfig->enabled) {
+            $this->mercureConfig->requireSubscribeJwtKey();
+        }
     }
 
     /**

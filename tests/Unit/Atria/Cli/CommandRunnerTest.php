@@ -154,6 +154,13 @@ test('key:generate prints only a 32-byte base64 key', function () {
         ->and(substr_count($out, "\n"))->toBe(1);
 });
 
+test('key:generate names the Mercure keys it is for', function () {
+    [, $out] = runTerminal(['key:generate', '--help']);
+
+    expect($out)->toContain('MERCURE_')
+        ->not->toContain('APP_KEY');
+});
+
 test('only Command subclasses can be registered', function () {
     expect(fn() => new CommandRunner(new Container(), [stdClass::class]))->toThrow(InvalidArgumentException::class);
 });

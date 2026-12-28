@@ -9,6 +9,8 @@ use RuntimeException;
 
 final class MercureConfig
 {
+    private const MIN_KEY_BYTES = 32;
+
     public function __construct(
         public readonly bool $enabled,
         public readonly string $hubUrl,
@@ -53,12 +55,23 @@ final class MercureConfig
         return $this->hubUrl;
     }
 
+    /**
+     * Whoever knows the key can sign tokens for any topic, so a weak one is refused.
+     * The error never contains the key.
+     */
     public function requireSubscribeJwtKey(): string
     {
         $this->assertEnabled();
 
-        if ($this->subscribeJwtKey === '') {
-            throw new RuntimeException('Mercure subscribe JWT key is required.');
+        if (
+            strlen($this->subscribeJwtKey) < self::MIN_KEY_BYTES
+            || stripos($this->subscribeJwtKey, 'CHANGE-ME') !== false
+        ) {
+            throw new RuntimeException(sprintf(
+                'Mercure subscribe JWT key must have at least %d bytes and must not be the CHANGE-ME placeholder. '
+                . 'Generate one with: atria key:generate',
+                self::MIN_KEY_BYTES,
+            ));
         }
 
         return $this->subscribeJwtKey;

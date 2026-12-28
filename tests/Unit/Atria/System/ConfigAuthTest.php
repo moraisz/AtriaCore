@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Atria\Cli\CommandRunner;
 use Atria\Modules\Auth\AuthConfig;
 use Atria\Modules\Auth\AuthManager;
 use Atria\Modules\Auth\Services\AuthTokenService;
@@ -15,6 +16,7 @@ use Atria\Modules\View\ViewConfig;
 use Atria\Modules\View\ViewManager;
 use Atria\System\Config;
 use Atria\System\Container;
+use Atria\Http\Router;
 
 function atriaConfigPath(): string
 {
@@ -74,6 +76,28 @@ test('configureCli registers typed Mercure services', function () {
     expect($container->make(MercureConfig::class))->toBeInstanceOf(MercureConfig::class);
     expect($container->make(MercureManager::class))->toBeInstanceOf(MercureManager::class);
     expect($container->make(MercurePublisher::class))->toBeInstanceOf(MercurePublisher::class);
+});
+
+test('configureApp refuses a weak Mercure subscriber key only when Mercure is enabled', function () {
+    $configure = function (): void {
+        $container = new Container();
+        new Config(atriaConfigPath())->configureApp($container, new Router($container));
+    };
+
+    putenv('MERCURE_SUBSCRIBER_JWT_KEY=CHANGE-ME-MERCURE-SUBSCRIBE');
+    expect($configure)->toThrow(RuntimeException::class, 'atria key:generate');
+
+    putenv('MERCURE_ENABLED=0');
+    expect($configure)->not->toThrow(RuntimeException::class);
+});
+
+test('configureCli runs with a weak Mercure subscriber key, so key:generate can replace it', function () {
+    putenv('MERCURE_SUBSCRIBER_JWT_KEY=');
+    $container = new Container();
+
+    new Config(atriaConfigPath())->configureCli($container);
+
+    expect($container->has(CommandRunner::class))->toBeTrue();
 });
 
 test('configureCli registers typed CSRF, view, and Vite services', function () {
