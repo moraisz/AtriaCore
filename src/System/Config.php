@@ -12,6 +12,7 @@ use Atria\Database\Drivers;
 use Atria\Database\Migrator;
 use Atria\Database\Schema\Schema;
 use Atria\Http\Client\HttpClient;
+use Atria\Http\EarlyHints;
 use Atria\Http\Router;
 use Atria\Http\Session;
 use Atria\Cli\Command;
@@ -21,6 +22,7 @@ use Atria\Cli\Commands\MigrateFreshCommand;
 use Atria\Cli\Commands\MigrateRollbackCommand;
 use Atria\Cli\Commands\MigrateRunCommand;
 use Atria\Cli\Commands\MigrateStatusCommand;
+use Atria\Cli\Commands\TlsTrustCommand;
 use Atria\Cli\Output;
 use Atria\Cli\CommandRunner;
 use Atria\Modules\Auth\AuthConfig;
@@ -34,6 +36,7 @@ use Atria\Modules\Vite\ViteConfig;
 use Atria\Modules\Vite\ViteManager;
 use Atria\Modules\View\ViewConfig;
 use Atria\Modules\View\ViewManager;
+use Atria\System\Contracts\WorkerRuntime;
 
 class Config
 {
@@ -74,7 +77,7 @@ class Config
         $this->configureHttpClient($container);
         $this->configureAuthConfig();
         $this->configureDatabase($container);
-        $this->configureFranken();
+        $this->configureFranken($container);
         $this->configureMercure($container);
         $this->configureCsrf($container);
         $this->configureVite($container);
@@ -110,7 +113,13 @@ class Config
             MigrateRollbackCommand::class,
             MigrateStatusCommand::class,
             MigrateFreshCommand::class,
+            TlsTrustCommand::class,
         ];
+
+        $container->bind(
+            TlsTrustCommand::class,
+            fn(): TlsTrustCommand => new TlsTrustCommand(dirname($this->configPath)),
+        );
 
         if (is_file($this->commandsConfigPath)) {
             /** @var list<class-string<Command>> $appCommands */
@@ -295,12 +304,40 @@ class Config
         }
     }
 
-    private function configureFranken(): void
+    private function configureFranken(Container $container): void
     {
         /** @var array<string, mixed> $frankenConfig */
         $frankenConfig = require $this->frankenConfigPath;
 
         $this->frankenConfig = $frankenConfig;
+
+        $this->configureEarlyHints($container, $frankenConfig['early_hints'] ?? []);
+    }
+
+    /**
+     * Checks the assets even with the feature off, so a mistake does not wait for
+     * the environment that turns it on.
+     */
+    private function configureEarlyHints(Container $container, mixed $config): void
+    {
+        $assets = is_array($config) ? $config['assets'] ?? [] : null;
+
+        if (!is_array($config) || !is_array($assets)) {
+            throw new \InvalidArgumentException(
+                "The early_hints option of config/franken.php must be ['enabled' => bool, 'assets' => [path => type]].",
+            );
+        }
+
+        $links = EarlyHints::links($assets);
+
+        if (!filter_var($config['enabled'] ?? false, FILTER_VALIDATE_BOOL)) {
+            return;
+        }
+
+        $container->singleton(
+            EarlyHints::class,
+            fn(): EarlyHints => new EarlyHints($links, $this->requireService($container, WorkerRuntime::class)),
+        );
     }
 
     private function configureMercure(Container $container): void

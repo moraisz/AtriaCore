@@ -26,11 +26,12 @@ For each request, the runtime follows this sequence:
 
 1. Build an `Atria\Http\Request` from PHP globals.
 2. Match the request method and path against registered routes.
-3. Resolve route middleware and the controller through the container.
-4. Execute middleware around the route callback.
-5. Send the resulting `Atria\Http\Response`.
-6. Route any exception through `HttpExceptionHandler`.
-7. Close the session, if the request opened one, and release request-scoped state in a
+3. Send the Early Hints, when they are on and the request qualifies.
+4. Resolve route middleware and the controller through the container.
+5. Execute middleware around the route callback.
+6. Send the resulting `Atria\Http\Response`.
+7. Route any exception through `HttpExceptionHandler`.
+8. Close the session, if the request opened one, and release request-scoped state in a
    `finally` block.
 
 ## Sessions
@@ -58,7 +59,8 @@ one user's session to the next request.
 
 Route parameters use named placeholders such as `/users/{id}`. A route callback can be a
 callable or a `[ControllerClass::class, 'method']` pair. Middleware is executed in the
-order declared by the route.
+order declared by the route. The optional `earlyHints` parameter changes the
+[Early Hints](#early-hints) of the route.
 
 When no route matches, the router returns a JSON 404 response for JSON requests. For
 other requests, it renders `pages/errors/404` through `ViewManager`.
@@ -97,6 +99,73 @@ After every request, including an exception path, the container calls
 Any persistent service that holds request data must either be registered as scoped or
 implement `Atria\System\Contracts\Resettable`. This is required to prevent state and
 memory from leaking across requests in worker mode.
+
+## Early Hints
+
+The Core can send the assets that every page loads in a `103 Early Hints` response, so the
+browser starts downloading them while the application still builds the page. List them in
+`config/franken.php`:
+
+```php
+'early_hints' => [
+    'enabled' => EnvHelper::env('EARLY_HINTS', false),
+    'assets' => [
+        '/assets/style.css' => 'style',
+        '/assets/main.js' => 'module',
+    ],
+],
+```
+
+- `assets` maps a path, starting with `/`, or an `http(s)` URL to `style`, `script`, `font`
+  or `module`. `module` is sent as `modulepreload` and fonts include `crossorigin`. An
+  invalid path or type stops the boot, even while the feature is off.
+- The path must be the one used by the page, including its query string. Otherwise the
+  browser downloads the asset twice.
+- The 103 is sent after the route matches and before its middleware, so it can precede a
+  redirect or an error. A request without a route gets no hints.
+- Only `GET` requests over HTTP/2 or HTTP/3, from clients whose `Accept` header names
+  `text/html`, receive it.
+- It works with and without worker mode, through `WorkerRuntime::sendEarlyHints()`. Outside
+  FrankenPHP it does nothing.
+- The final response keeps its status and its own `Link` headers, without the hints.
+
+A route can add its own assets with the `earlyHints` parameter of `get()`, `post()`, `put()`
+and `delete()`, or turn the hints off with an empty list:
+
+```php
+$router->get('/', [HomeController::class, 'index']);
+
+$router->get('/reports', [ReportController::class, 'index'], earlyHints: [
+    '/assets/chart.js' => 'module',
+]);
+
+$router->get('/feed', [FeedController::class, 'index'], earlyHints: []);
+```
+
+- Without `earlyHints`, the route sends only the assets of `config/franken.php`.
+- With a list, the route sends the global assets and its own. An asset in both lists is sent
+  once, with the type given in the route.
+- The list follows the rules above: an invalid path or type stops the boot, and nothing is
+  sent while the feature is off or when the request is not a `GET`.
+
+FrankenPHP discards, along with the 103, the headers that the Caddyfile set before PHP ran:
+they are missing from the final response. Set them with the `>` prefix, which applies them
+when the final response is written:
+
+```caddyfile
+header >Strict-Transport-Security "max-age=31536000"
+```
+
+Caddy's own `Server` and `Alt-Svc` (which announces HTTP/3) are lost in the same way. The
+Atria application puts them back with the `keep_server_headers` snippet of its
+`docker/caddy/common.caddy`.
+
+Upgrading to 2.0:
+
+- `early_hints` is no longer a boolean: use the array above. The old format stops the boot.
+- `Request::startEarlyHints()` and the `earlyHints` parameter of
+  `Request::createFromGlobals()` were removed, along with their fixed asset paths.
+- Custom `WorkerRuntime` implementations must add `sendEarlyHints()`.
 
 ## Threads and Concurrency
 

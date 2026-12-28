@@ -30,7 +30,7 @@ class Request
     private string $method = '';
     private string $path = '';
 
-    public static function createFromGlobals(bool $earlyHints = false): self
+    public static function createFromGlobals(): self
     {
         $request = new self();
 
@@ -78,10 +78,6 @@ class Request
             $body = is_array($decoded) ? $decoded : [];
 
             $request->body = $body;
-        }
-
-        if ($earlyHints && !$request->isJson()) {
-            $request->startEarlyHints();
         }
 
         return $request;
@@ -281,11 +277,23 @@ class Request
         return str_contains($this->getHeader('Content-Type') ?? '', 'application/json');
     }
 
-    public function startEarlyHints(): void
+    /**
+     * Whether the client names HTML in its Accept header, as browsers do when they
+     * open a page. The wildcard that API clients send does not count.
+     */
+    public function acceptsHtml(): bool
     {
-        header('Link: <assets/css/style.css>; rel=preload; as=style', false, 103);
-        header('Link: <assets/js/app.js>; rel=preload; as=script', false, 103);
-        headers_send(103);
+        return stripos($this->getHeader('Accept') ?? '', 'text/html') !== false;
+    }
+
+    /**
+     * The protocol of the request, such as "HTTP/2.0", or an empty string.
+     */
+    public function getProtocol(): string
+    {
+        $protocol = $this->server['SERVER_PROTOCOL'] ?? null;
+
+        return is_string($protocol) ? $protocol : '';
     }
 
     private function valueAsInt(mixed $value, ?int $default, ?int $min): ?int

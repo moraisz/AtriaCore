@@ -88,7 +88,7 @@ GitHub Actions runs the same checks for pushes and pull requests, including `com
 for known dependency vulnerabilities.
 
 For a change affecting bootstrapping, configuration, views and Vite, migrations,
-FrankenPHP, Mercure, or Go extensions, also run the relevant checks from the sibling
+FrankenPHP, or Mercure, also run the relevant checks from the sibling
 Atria repository. Use its Docker environment when the runtime integration cannot be
 covered by Core fixtures.
 

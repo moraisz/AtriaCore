@@ -252,7 +252,7 @@ Mercure response behavior. Transport failures use the module's dedicated excepti
 
 ```bash
 vendor/bin/atria list                         # from the app root or any subdirectory
-frankenphp php-cli vendor/bin/atria list      # FrankenPHP's embedded PHP and Go extensions
+frankenphp php-cli vendor/bin/atria list      # FrankenPHP's embedded PHP
 ```
 
 It loads the application's Composer autoloader and walks up from the current directory
@@ -269,11 +269,24 @@ may also ship their own short script, like Atria's `./atria`, that requires
 | `migrate:status` | Table of migrations, batches and Ran/Pending |
 | `migrate:fresh [--force]` | Drop every table and migrate again; asks for confirmation, and without a terminal (or with `-n`) runs only with `--force` |
 | `key:generate` | Print a new `APP_KEY` (only the key goes to stdout) |
+| `tls:trust [--address=URL]` | Save the root certificate of Caddy's local CA and print how to trust it |
 
 Every command accepts `-h/--help`, `-v/--verbose` (stack traces), `-n/--no-interaction`,
 `--ansi` and `--no-ansi`. Exit codes are 0 (success), 1 (failure), 2 (invalid usage or
 unknown command, with a "Did you mean" suggestion) and 130 (stopped by Ctrl+C).
 Configuration errors are reported as a message instead of a PHP fatal error.
+
+`tls:trust` asks Caddy's admin API (`http://127.0.0.1:2019` by default) for the local CA
+that signs the HTTPS certificate of `localhost`, saves it to `storage/tls/local-ca.crt` in
+the application and prints the commands for Linux, macOS and Windows. It never runs them
+or changes the system. It fails, and keeps any file saved before, when the API does not
+answer or the answer is not a certificate. Applications should keep `storage/` out of Git
+and of their image. Like every command it loads the application's configuration, so run it
+where the environment is set, usually the container:
+
+```bash
+docker compose exec app ./atria tls:trust
+```
 
 Applications add commands by listing their classes in `config/commands.php`:
 
@@ -317,6 +330,7 @@ The CLI uses PHP extensions only when present, and works without them:
 | `readline` | Line editing and history in prompts (falls back to reading STDIN) |
 | `pcntl` | Ctrl+C handling: the first one asks the command to stop, a second one exits with 130 |
 | `mbstring` | Display width of accented and wide characters when aligning tables |
+| `openssl` | Full check of the certificate in `tls:trust` (falls back to checking its structure) |
 
 Colors are used only when stdout is a terminal (`stream_isatty()`) and `NO_COLOR` is
 unset; prompts are skipped (defaults used) when STDIN is not a terminal.
@@ -331,9 +345,13 @@ Upgrading to 2.0: the old space-separated names (`migrate run`, `migrate rollbac
 `app_key generate`) became `migrate:run`, `migrate:rollback --steps=2` and
 `key:generate`; typing an old name suggests the new one.
 
-## Go Extensions
+## FrankenPHP Runtime and Caddy Modules
 
-`extensions/` contains Go sources used to build FrankenPHP extensions. Package resources
-under `resources/` provide supporting stubs and Vite integration assets. Changes in these
-areas should be validated through the Atria application's Docker runtime in addition to
-the Core test suite.
+The Core ships no container image, server binary, or Go code. The application owns its
+`Dockerfile`, built on the official FrankenPHP image, and `resources/` only provides PHP
+stubs and Vite assets. Validate changes that depend on the server through the
+application's Docker runtime in addition to the Core test suite.
+
+Caddy modules are also up to the application. The Atria application lists them in
+`config/modules.php` and compiles them into the server while its image is built; see "Caddy
+modules" in its `README.md`.

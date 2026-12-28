@@ -20,7 +20,6 @@ and user-facing recipes belong in Atria.
 AtriaCore/
 ├── bin/          Composer CLI entry point
 ├── docs/         Contributor documentation
-├── extensions/   Go sources for FrankenPHP extensions
 ├── resources/    Package resources and stubs
 ├── src/          Atria\ runtime source code
 └── tests/        Pest unit and feature tests
