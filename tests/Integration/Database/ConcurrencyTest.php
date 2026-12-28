@@ -236,6 +236,9 @@ test('parallel login attempts do not pass the limits', function (string $driver,
         $auth->fail(1, $email($number));
     }
 
+    // Open the whole pool first, or the attempts run one by one while it connects
+    Async::concurrently(...array_fill(0, 20, fn() => $db->execute(sleepQuery($driver), [0.2])));
+
     $refused = array_sum(Async::concurrently(...array_map(
         static fn(int $number): Closure => static function () use ($auth, $email, $number): int {
             try {
