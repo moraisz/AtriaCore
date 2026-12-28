@@ -156,6 +156,10 @@ when the final response is written:
 header >Strict-Transport-Security "max-age=31536000"
 ```
 
+Caddy's own `Server` and `Alt-Svc` (which announces HTTP/3) are lost in the same way. The
+Atria application puts them back with the `keep_server_headers` snippet of its
+`docker/caddy/common.caddy`.
+
 Upgrading to 2.0:
 
 - `early_hints` is no longer a boolean: use the array above. The old format stops the boot.
