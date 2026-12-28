@@ -252,7 +252,7 @@ Mercure response behavior. Transport failures use the module's dedicated excepti
 
 ```bash
 vendor/bin/atria list                         # from the app root or any subdirectory
-frankenphp php-cli vendor/bin/atria list      # FrankenPHP's embedded PHP and Go extensions
+frankenphp php-cli vendor/bin/atria list      # FrankenPHP's embedded PHP
 ```
 
 It loads the application's Composer autoloader and walks up from the current directory
@@ -331,9 +331,30 @@ Upgrading to 2.0: the old space-separated names (`migrate run`, `migrate rollbac
 `app_key generate`) became `migrate:run`, `migrate:rollback --steps=2` and
 `key:generate`; typing an old name suggests the new one.
 
-## Go Extensions
+## FrankenPHP Runtime and Caddy Modules
 
-`extensions/` contains Go sources used to build FrankenPHP extensions. Package resources
-under `resources/` provide supporting stubs and Vite integration assets. Changes in these
-areas should be validated through the Atria application's Docker runtime in addition to
-the Core test suite.
+The Core ships no container image, server binary, or Go code. The application owns its
+`Dockerfile`, built on the official FrankenPHP image, and `resources/` only provides PHP
+stubs and Vite assets. Validate changes that depend on the server through the
+application's Docker runtime in addition to the Core test suite.
+
+An application adds Caddy modules in its `config/modules.php`, a map of Go package to
+version:
+
+```php
+return [
+    'github.com/caddyserver/cache-handler' => 'v0.17.0',
+];
+```
+
+- The version is required: a full tag (`v1.2.3`) or a commit hash. Branches, `latest`,
+  and partial tags are rejected, because the same list must always build the same server.
+- The file is read while the image is built, before Composer runs, so it cannot use
+  classes or environment variables. **Rebuild the image after changing it**
+  (`docker compose up --build`); restarting the container is not enough.
+- The file only selects what is compiled. Write each module's directives in the
+  application's `Caddyfile`, as the module's own documentation shows.
+- Mercure, Vulcain, and Brotli stay available. Development and production get the same
+  modules.
+- Without the file, or with an empty list, the image keeps the official binary and
+  compiles nothing. An invalid list stops the build.
