@@ -57,6 +57,13 @@ read run in parallel instead of queueing behind each other. `put()`, `forget()` 
 `pull()` of an existing key open the session for writing, re-read the stored data and
 hold the lock until the end of the request.
 
+An application without its own `php.ini` settings gets safe sessions: strict mode, and a
+cookie that is `HttpOnly`, `SameSite=Lax` and, when the request arrives over HTTPS
+(`Request::isSecure()`), `Secure`. `session.cookie_samesite = "Strict"` and
+`session.cookie_secure = 1` in `php.ini` are respected; weaker values are not. A session
+cookie whose file no longer exists reads as an empty session: it creates no file and no
+new cookie.
+
 Code must use `Session` instead of reading `$_SESSION` directly: after every request
 `Session::close()` writes the session and empties `$_SESSION`, so a worker never exposes
 one user's session to the next request.

@@ -13,6 +13,9 @@ namespace Atria\Http;
  * `read_and_close`, releasing its lock at once, so requests of the same user
  * that only read do not queue behind each other. Writes open the session
  * normally, with its lock, until the end of the request.
+ *
+ * Whatever php.ini says, sessions use strict mode and their cookie is HttpOnly,
+ * SameSite=Lax and, over HTTPS, Secure. A stricter php.ini is respected.
  */
 final class Session
 {
@@ -24,13 +27,19 @@ final class Session
     private static bool $loadedReadOnly = false;
 
     /**
+     * Whether session.cookie_secure is on because of an HTTPS request and not
+     * of the configuration: the setting outlives the request in a worker.
+     */
+    private static bool $secureFromRequest = false;
+
+    /**
      * Opens the session for writing, taking its lock until close().
      */
     public function start(): void
     {
         if (session_status() !== PHP_SESSION_ACTIVE) {
             // Re-reads the stored data, so writes apply over the latest state.
-            session_start();
+            session_start($this->options());
             self::$loadedReadOnly = false;
         }
     }
@@ -106,11 +115,11 @@ final class Session
             return true;
         }
 
-        if (!$this->hasSessionCookie()) {
+        if (!$this->hasSessionCookie() || !$this->isStored()) {
             return false;
         }
 
-        session_start(['read_and_close' => true]);
+        session_start(['read_and_close' => true] + $this->options());
         self::$loadedReadOnly = true;
 
         return true;
@@ -129,5 +138,60 @@ final class Session
         $id = $_COOKIE[session_name()] ?? null;
 
         return is_string($id) && $id !== '';
+    }
+
+    /**
+     * With PHP's files handler, whether the visitor's session still has its
+     * file. In strict mode, starting a missing one would create another session
+     * just to read it. Other handlers create nothing on a read.
+     */
+    private function isStored(): bool
+    {
+        $id = (string) session_id();
+
+        if ($id === '') {
+            $cookie = $_COOKIE[session_name()] ?? null;
+            $id = is_string($cookie) ? $cookie : '';
+        }
+
+        if ($id === '' || ini_get('session.save_handler') !== 'files') {
+            return true;
+        }
+
+        if (preg_match('/^[a-zA-Z0-9,-]+$/D', $id) !== 1) {
+            return false;
+        }
+
+        // "path", "depth;path" or "depth;mode;path"
+        $savePath = explode(';', (string) ini_get('session.save_path'), 3);
+        $directory = $savePath[count($savePath) - 1];
+        $directory = $directory === '' ? sys_get_temp_dir() : $directory;
+        $depth = count($savePath) > 1 ? (int) $savePath[0] : 0;
+
+        foreach ($depth > 0 ? str_split(substr($id, 0, $depth)) : [] as $character) {
+            $directory .= '/' . $character;
+        }
+
+        return is_file($directory . '/sess_' . $id);
+    }
+
+    /**
+     * @return array{use_strict_mode: bool, cookie_httponly: bool, cookie_samesite: string, cookie_secure: bool}
+     */
+    private function options(): array
+    {
+        $configured = !self::$secureFromRequest
+            && filter_var(ini_get('session.cookie_secure'), FILTER_VALIDATE_BOOLEAN);
+        $secure = $configured || Request::isSecureConnection($_SERVER);
+        self::$secureFromRequest = $secure && !$configured;
+
+        return [
+            'use_strict_mode' => true,
+            'cookie_httponly' => true,
+            'cookie_samesite' => strcasecmp((string) ini_get('session.cookie_samesite'), 'Strict') === 0
+                ? 'Strict'
+                : 'Lax',
+            'cookie_secure' => $secure,
+        ];
     }
 }

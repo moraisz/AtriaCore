@@ -61,6 +61,23 @@ test('logout form error redirects to the referring page instead of GET logout', 
     expect($response->getHeader('Location'))->toBe('/');
 });
 
+test('form error never redirects to another site', function (string $path, string $referer, string $location) {
+    $response = exceptionHandler()->handle(
+        new HttpException('Refused.', 422),
+        exceptionHandlerRequest('POST', $path, false, $referer),
+    );
+
+    expect($response->getHeader('Location'))->toBe($location);
+})->with([
+    'referer with a leading double slash' => ['/login', 'https://atria.test//evil.test', '/login'],
+    'referer with a backslash' => ['/login', 'https://atria.test/\\evil.test', '/login'],
+    'referer with an inner double slash' => ['/login', 'https://atria.test/.//evil.test', '/login'],
+    'referer with an inner backslash' => ['/login', 'https://atria.test/a\\b', '/login'],
+    'request path with a backslash' => ['/\\evil.test', '', '/'],
+    'request path with a double slash' => ['//evil.test', '', '/'],
+    'safe referer' => ['/login', 'https://atria.test/account/edit?x=//evil.test', '/account/edit'],
+]);
+
 test('json http exception keeps its status and does not create flash error', function () {
     unset($_SESSION['error']);
 

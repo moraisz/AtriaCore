@@ -87,10 +87,20 @@ final class HttpExceptionHandler
     private function redirectPath(Request $request): string
     {
         $refererPath = parse_url($request->getHeader('Referer') ?? '', PHP_URL_PATH);
-        if (is_string($refererPath) && str_starts_with($refererPath, '/') && !str_starts_with($refererPath, '//')) {
+        if (is_string($refererPath) && $this->isLocalPath($refererPath)) {
             return $refererPath;
         }
 
-        return $request->getPath() === '/logout' ? '/' : $request->getPath();
+        $path = $request->getPath();
+
+        return $path !== '/logout' && $this->isLocalPath($path) ? $path : '/';
+    }
+
+    /**
+     * Browsers read "//host" and "/\host" as another site.
+     */
+    private function isLocalPath(string $path): bool
+    {
+        return str_starts_with($path, '/') && !str_contains($path, '//') && !str_contains($path, '\\');
     }
 }
