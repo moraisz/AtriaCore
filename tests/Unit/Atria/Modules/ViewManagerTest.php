@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Atria\Modules\Csrf\CsrfManager;
 use Atria\Modules\Vite\Exceptions\ViteNotConfiguredException;
 use Atria\Modules\View\ViewConfig;
 use Atria\Modules\View\Exceptions\InvalidViewPathException;
@@ -13,7 +12,6 @@ function createView(string $viewsPath): ViewManager
 {
     return new ViewManager(
         new ViewConfig($viewsPath),
-        new CsrfManager(),
     );
 }
 

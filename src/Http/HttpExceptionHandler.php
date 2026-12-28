@@ -4,16 +4,14 @@ declare(strict_types=1);
 
 namespace Atria\Http;
 
-use Atria\Modules\Csrf\Exceptions\CsrfTokenValidationException;
 use Atria\Http\Exceptions\HttpException;
 use Atria\Modules\Mercure\Exceptions\MercureTransportException;
-use Atria\Modules\Csrf\CsrfManager;
 
 final class HttpExceptionHandler
 {
     private readonly Session $session;
 
-    public function __construct(private readonly CsrfManager $csrfManager, ?Session $session = null)
+    public function __construct(?Session $session = null)
     {
         $this->session = $session ?? new Session();
     }
@@ -36,18 +34,10 @@ final class HttpExceptionHandler
         }
 
         $statusCode = $exception instanceof HttpException ? $exception->getStatusCode() : 500;
-        $response = new Response()->json([
+
+        return new Response()->json([
             'error' => $statusCode === 500 ? 'Internal Server Error' : $exception->getMessage(),
         ], $statusCode);
-
-        if (
-            $exception instanceof CsrfTokenValidationException
-            && $request?->isJson()
-        ) {
-            $response->setHeader('X-CSRF-Token', $this->csrfManager->rotateToken());
-        }
-
-        return $response;
     }
 
     private function redirectPath(Request $request): string

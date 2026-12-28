@@ -31,7 +31,6 @@ use Atria\Modules\Auth\Services\AuthTokenService;
 use Atria\Modules\Mercure\MercureConfig;
 use Atria\Modules\Mercure\MercureManager;
 use Atria\Modules\Mercure\MercurePublisher;
-use Atria\Modules\Csrf\CsrfManager;
 use Atria\Modules\Vite\ViteConfig;
 use Atria\Modules\Vite\ViteManager;
 use Atria\Modules\View\ViewConfig;
@@ -79,7 +78,8 @@ class Config
         $this->configureDatabase($container);
         $this->configureFranken($container);
         $this->configureMercure($container);
-        $this->configureCsrf($container);
+        $this->assertMercureKey();
+        $this->configureSession($container);
         $this->configureVite($container);
         $this->configureView($container);
         $this->configureAuth($container);
@@ -92,7 +92,7 @@ class Config
         $this->configureAuthConfig();
 
         $this->configureDatabase($container, true);
-        $this->configureCsrf($container);
+        $this->configureSession($container);
         $this->configureVite($container);
         $this->configureView($container);
         $this->configureMercure($container);
@@ -362,6 +362,17 @@ class Config
     }
 
     /**
+     * Only the HTTP boot checks the key: the CLI must run without a valid one, because
+     * key:generate is what creates it.
+     */
+    private function assertMercureKey(): void
+    {
+        if ($this->mercureConfig->enabled) {
+            $this->mercureConfig->requireSubscribeJwtKey();
+        }
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function getFrankenConfig(): array
@@ -387,13 +398,9 @@ class Config
         }
     }
 
-    private function configureCsrf(Container $container): void
+    private function configureSession(Container $container): void
     {
         $container->singleton(Session::class, fn(): Session => new Session());
-        $container->singleton(
-            CsrfManager::class,
-            fn(): CsrfManager => new CsrfManager($this->requireService($container, Session::class)),
-        );
     }
 
     private function configureView(Container $container): void
@@ -407,7 +414,6 @@ class Config
             ViewManager::class,
             fn() => new ViewManager(
                 $config,
-                $this->requireService($container, CsrfManager::class),
                 $container->has(ViteManager::class)
                     ? $this->requireService($container, ViteManager::class)
                     : null,

@@ -30,11 +30,11 @@ The main namespaces in `src/` are:
 | Namespace | Responsibility |
 | --- | --- |
 | `Atria\System` | Application bootstrap, configuration, service container, and worker runtime. |
-| `Atria\Http` | Requests, responses, sessions, routes, controllers, middleware, exception handling, and the outgoing HTTP client (`Atria\Http\Client`). |
+| `Atria\Http` | Requests, responses, sessions, routes, controllers, middleware, CSRF checks, exception handling, and the outgoing HTTP client (`Atria\Http\Client`). |
 | `Atria\Cli` | The `atria` command line: commands, argument parsing, styled output, prompts and Ctrl+C handling. |
 | `Atria\Async` | Fiber event loop, `Async::run()` and `Async::concurrently()` for I/O inside a request. |
 | `Atria\Database` | Database contracts, PostgreSQL/MySQL (pooled, non-blocking) and SQLite drivers on the native extensions, models, query builders, schema builder, and migrations. |
-| `Atria\Modules` | Optional framework services such as Auth, CSRF, Mercure, View, and Vite. |
+| `Atria\Modules` | Optional framework services such as Auth, Mercure, View, and Vite. |
 | `Atria\Helpers` | Small shared utilities. |
 
 Within a subsystem, `Contracts` contains public interfaces and `AbstractClasses` contains
