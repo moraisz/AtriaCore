@@ -63,6 +63,7 @@ test('list includes Core and application commands', function () {
     expect($code)->toBe(0)
         ->and($out)->toContain('migrate:run')
         ->and($out)->toContain('migrate:fresh')
+        ->and($out)->toContain('tls:trust')
         ->and($out)->toContain('app:hello');
 
     expect(atria('app:hello')[1])->toBe("hello from the app\n");

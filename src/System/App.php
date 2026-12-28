@@ -31,6 +31,7 @@ class App
     {
         $this->container = new Container();
         $this->container->singleton(Container::class, fn() => $this->container);
+        $this->container->singleton(WorkerRuntime::class, fn() => $this->workerRuntime);
         $this->router = new Router($this->container);
 
         $this->config = new Config($this->configPath);
@@ -49,7 +50,7 @@ class App
      */
     private function isFrankenPhpWorkerMode(): bool
     {
-        /** @var array{worker_mode: bool, early_hints: bool, max_requests: int} $frankenConfig */
+        /** @var array{worker_mode: bool, max_requests: int} $frankenConfig */
         $frankenConfig = $this->config->getFrankenConfig();
 
         $workerMode = filter_var($frankenConfig['worker_mode'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
@@ -61,7 +62,7 @@ class App
      */
     private function runWorkerMode(): void
     {
-        /** @var array{worker_mode: bool, early_hints: bool, max_requests: int} $frankenConfig */
+        /** @var array{worker_mode: bool, max_requests: int} $frankenConfig */
         $frankenConfig = $this->config->getFrankenConfig();
 
         $maxRequestsValue = $frankenConfig['max_requests'];

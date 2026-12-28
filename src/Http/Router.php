@@ -25,48 +25,70 @@ class Router
     /**
      * @param callable(Request, Response): Response|array{class-string, string} $callback
      * @param array<int, class-string> $middleware
+     * @param array<string, string>|null $earlyHints Added to the global hints; an empty list turns hints off.
      */
-    public function get(string $path, callable|array $callback, array $middleware = []): void
-    {
-        $this->addRoute('GET', $path, $callback, $middleware);
+    public function get(
+        string $path,
+        callable|array $callback,
+        array $middleware = [],
+        ?array $earlyHints = null,
+    ): void {
+        $this->addRoute('GET', $path, $callback, $middleware, $earlyHints);
     }
 
     /**
      * @param callable(Request, Response): Response|array{class-string, string} $callback
      * @param array<int, class-string> $middleware
+     * @param array<string, string>|null $earlyHints Added to the global hints; an empty list turns hints off.
      */
-    public function post(string $path, callable|array $callback, array $middleware = []): void
-    {
-        $this->addRoute('POST', $path, $callback, $middleware);
+    public function post(
+        string $path,
+        callable|array $callback,
+        array $middleware = [],
+        ?array $earlyHints = null,
+    ): void {
+        $this->addRoute('POST', $path, $callback, $middleware, $earlyHints);
     }
 
     /**
      * @param callable(Request, Response): Response|array{class-string, string} $callback
      * @param array<int, class-string> $middleware
+     * @param array<string, string>|null $earlyHints Added to the global hints; an empty list turns hints off.
      */
-    public function put(string $path, callable|array $callback, array $middleware = []): void
-    {
-        $this->addRoute('PUT', $path, $callback, $middleware);
+    public function put(
+        string $path,
+        callable|array $callback,
+        array $middleware = [],
+        ?array $earlyHints = null,
+    ): void {
+        $this->addRoute('PUT', $path, $callback, $middleware, $earlyHints);
     }
 
     /**
      * @param callable(Request, Response): Response|array{class-string, string} $callback
      * @param array<int, class-string> $middleware
+     * @param array<string, string>|null $earlyHints Added to the global hints; an empty list turns hints off.
      */
-    public function delete(string $path, callable|array $callback, array $middleware = []): void
-    {
-        $this->addRoute('DELETE', $path, $callback, $middleware);
+    public function delete(
+        string $path,
+        callable|array $callback,
+        array $middleware = [],
+        ?array $earlyHints = null,
+    ): void {
+        $this->addRoute('DELETE', $path, $callback, $middleware, $earlyHints);
     }
 
     /**
      * @param callable(Request, Response): Response|array{class-string, string} $callback
      * @param array<int, class-string> $middleware
+     * @param array<string, string>|null $earlyHints Added to the global hints; an empty list turns hints off.
      */
     private function addRoute(
         string $method,
         string $path,
         callable|array $callback,
-        array $middleware = [],
+        array $middleware,
+        ?array $earlyHints,
     ): void {
         $pattern = preg_replace('/\{([a-zA-Z0-9_]+)\}/', '(?P<$1>[^/]+)', $path);
         $pattern = '#^' . $pattern . '$#';
@@ -78,6 +100,8 @@ class Router
             'pattern' => $pattern,
             'callback' => $callback,
             'middleware' => $middleware,
+            // Checked here so a mistake stops the boot, even with the feature off
+            'earlyHints' => $earlyHints === null ? null : EarlyHints::links($earlyHints),
         ];
         $this->routes[] = $route;
     }
@@ -109,6 +133,10 @@ class Router
                 $params = array_filter($matches, 'is_string', ARRAY_FILTER_USE_KEY);
                 $request->setParams($params);
 
+                /** @var array<string, string>|null $routeLinks */
+                $routeLinks = $route['earlyHints'] ?? null;
+                $this->sendEarlyHints($request, $routeLinks);
+
                 /** @var array<int, class-string> $middlewares */
                 $middlewares = $route['middleware'] ?? [];
                 /** @var callable(Request, Response): Response|array{class-string, string} $callback */
@@ -133,6 +161,22 @@ class Router
 
         $html = $view->render("pages/errors/404");
         return $response->html($html, 404);
+    }
+
+    /** @param array<string, string>|null $routeLinks */
+    private function sendEarlyHints(Request $request, ?array $routeLinks): void
+    {
+        if (!$this->container->has(EarlyHints::class)) {
+            return;
+        }
+
+        $earlyHints = $this->container->make(EarlyHints::class);
+
+        if (!$earlyHints instanceof EarlyHints) {
+            throw new RouteDispatchException('Early hints not available');
+        }
+
+        $earlyHints->send($request, $routeLinks);
     }
 
     /**
