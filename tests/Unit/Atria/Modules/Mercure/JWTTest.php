@@ -2,15 +2,28 @@
 
 declare(strict_types=1);
 
-namespace Tests\Unit\Core\Auth;
+namespace Tests\Unit\Atria\Modules\Mercure;
 
 use InvalidArgumentException;
-use Atria\Modules\Auth\JWT;
+use Atria\Modules\Mercure\JWT;
 
 test('encode produces three dot-separated segments', function () {
     $token = JWT::encode(['sub' => 1], 'secret');
 
     expect(count(explode('.', $token)))->toBe(3);
+});
+
+test('encode produces the token the Mercure hub expects', function () {
+    $token = JWT::encode(
+        ['mercure' => ['subscribe' => ['users/1']], 'exp' => 1800000000],
+        'subscriber-secret-of-at-least-32-bytes',
+    );
+
+    expect($token)->toBe(
+        'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9'
+        . '.eyJtZXJjdXJlIjp7InN1YnNjcmliZSI6WyJ1c2Vyc1wvMSJdfSwiZXhwIjoxODAwMDAwMDAwfQ'
+        . '.ZKtc8mboTchISEWdwP2nGSxkaYR45MTpJrHQgDJKpjQ',
+    );
 });
 
 test('encode and decode round-trip returns original payload', function () {

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Atria\Modules\Mercure;
 
-use Atria\Modules\Auth\JWT;
 use Atria\Http\Request;
 
 final class MercureManager
