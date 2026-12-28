@@ -9,6 +9,7 @@ how to contribute changes safely.
 | [02. Runtime Lifecycle](02-runtime-lifecycle.md) | Application bootstrap, request handling, container lifetimes, and worker mode. |
 | [03. Built-in Modules](03-modules.md) | Responsibilities and configuration of the framework modules. |
 | [04. Contributing](04-contributing.md) | Local setup, testing, quality checks, and contribution expectations. |
+| [05. Upgrading to 2.0: Security](05-upgrading-security-2.0.md) | Steps to take the auth, CSRF, and configuration of an application from 1.x to 2.0. |
 
 ## Scope
 

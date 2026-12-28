@@ -16,6 +16,22 @@ error and size, plus `isValid()`, `moveTo()` and `openStream()`. The framework n
 selects a storage location: the application must validate the file and choose a safe,
 generated destination name before calling `moveTo()`.
 
+### What the Server Must Provide
+
+The Core reads two facts about the connection as the server gives them, and cannot tell
+when they are wrong:
+
+- **The client address.** `Request::getClientIp()` returns `REMOTE_ADDR` and never reads
+  `X-Forwarded-For`. Behind a proxy, the server must put the visitor's address there, and
+  accept it only from trusted proxies. Otherwise all the visitors have the proxy's address
+  and share the [limits of password checks](#authentication).
+- **HTTPS.** `Request::isSecure()` believes `X-Forwarded-Proto`, whoever sent it. The server
+  must remove `X-Forwarded-*` from every client that is not a trusted proxy.
+
+The security headers of the pages, such as `Content-Security-Policy`, also come from the server.
+There is a Caddyfile that does all this in
+[Upgrading to 2.0: Security](05-upgrading-security-2.0.md#7-prepare-the-server).
+
 ### HTTP Client
 
 `Atria\Http\Client\HttpClient` calls other services over HTTP through `ext-curl`. It is a
@@ -88,8 +104,10 @@ $query->orderBy($columns[$sort] ?? 'name', $direction);
 ```
 
 `orderBy()` accepts only `ASC` and `DESC`, in any case, and `join()` and `leftJoin()`
-accept only `=`, `!=`, `<>`, `<`, `>`, `<=` and `>=`. Anything else throws an
-`InvalidArgumentException`.
+accept only `=`, `!=`, `<>`, `<`, `>`, `<=` and `>=`. Anything else, including `LIKE` in a
+join and `DESC NULLS LAST` as a direction, throws an `InvalidArgumentException`. A query
+builder of the application can accept other join operators by overriding
+`VALID_JOIN_OPERATORS`.
 
 Migrations describe tables with `$this->schema` instead of dialect SQL:
 
@@ -121,7 +139,9 @@ dropped the old one; inside a transaction the error is rethrown.
 `affectedRows`. Every driver raises `Atria\Database\Exceptions\QueryException`, a
 `RuntimeException` whose `sqlState()` holds the SQLSTATE of the failure (class `08` means
 the connection failed) and whose `isUniqueViolation()` recognizes a repeated unique value.
-PostgreSQL messages leave out DETAIL and CONTEXT, which quote the values of the row.
+PostgreSQL messages leave out DETAIL and CONTEXT, which quote the values of the row. The main
+message of a database can still quote one, as in MySQL's `Duplicate entry 'ana@example.com'`,
+and an exception that becomes a 500 is logged: catch unique violations on personal data.
 Results keep PHP types: integers, floats, booleans (PostgreSQL)
 and NULL come back as such, while `numeric`/`DECIMAL` values stay strings to keep their
 precision. Queries always use `?` placeholders.
@@ -161,7 +181,8 @@ Size the database for the worst case: `worker threads x pool_size` connections.
   pool keeps connections open across requests to pay that cost once.
 - SQLite (`ext-sqlite3`) works on a local file without an asynchronous API: tasks inside
   `Async::concurrently()` run their queries one after another. Writes with `RETURNING` run inside
-  a savepoint, because ext-sqlite3 would otherwise apply them twice.
+  a savepoint, because ext-sqlite3 would otherwise apply them twice. Only one connection
+  writes at a time: the others wait up to 5 seconds, and then fail with a `QueryException`.
 
 Upgrading to 2.0:
 
@@ -251,10 +272,14 @@ or has the login ended by it. `changePassword()` and `logoutOthers()` throw an
 `AuthenticationException` (401) when the request has no valid login.
 
 A new password needs at least `password.min_length` characters, an integer from 1 to 72,
-and at most 72 bytes, because bcrypt ignores the rest; there is no rule about its composition. Without `mbstring`, the minimum counts bytes. `PasswordRule::check()`
-applies the same limits elsewhere. An email that already has an account is recognized by
-the unique index of `users`, so simultaneous registrations are safe. An application that
-adds a required column to `users` must give it a default.
+and at most 72 bytes, because bcrypt ignores the rest; there is no rule about its composition.
+Without `mbstring`, the minimum counts bytes. `PasswordRule::check()` applies the same limits
+elsewhere. Passwords that already exist are not checked against the rule.
+
+An email that already has an account is recognized by the unique index of `users`, so
+simultaneous registrations are safe. `register()` fills only the columns of the module: the ones
+an application adds must be nullable or have a default, and a violation of another unique index
+is also reported as a repeated email.
 
 `AuthMiddleware` puts the user in the `auth_user`, `auth_user_id` and `auth_email` request
 attributes. Without a valid login it redirects clients that accept HTML and answers 401 in
@@ -272,26 +297,20 @@ accents in MySQL, shares one limit. An IPv6 client is counted by its /64 prefix,
 usually owns all those addresses; an IPv4-mapped IPv6 address counts as its IPv4.
 `Request::getClientIp()` still returns the full address.
 
-The `login_attempts` table stores only SHA-256 hashes of the email and IP (or prefix), and later attempts
-delete the expired rows. Do not call `attempt()` or `changePassword()` inside a transaction:
-parallel attempts would not see it, and a rollback would forget it. Behind a proxy, the limits need its address in the
-trusted proxies, or all visitors share the IP of the proxy. To show the message in another
+The `login_attempts` table stores the SHA-256 of the email with the IP (or prefix), and of the
+IP alone, and later attempts delete the expired rows. The hashes are not anonymous: someone
+with the table can find an IPv4 address by trying them all. Do not call `attempt()` or
+`changePassword()` inside a transaction: parallel attempts would not see it, and a rollback
+would forget it. Behind a proxy, the limits depend on
+[what the server provides](#what-the-server-must-provide). To show the message in another
 language, catch the exception and throw a new one with the same `retryAfter`; `minutes()` has
 the wait rounded up.
 
-The tables are always `users`, `logins` and `login_attempts`. An application adds columns to `users` with its
-own migrations.
+The tables are always `users`, `logins` and `login_attempts`. An application adds columns to
+`users` with its own migrations. Run the migrations before the first login: without
+`login_attempts`, every password check is a 500.
 
-Upgrading to 2.0:
-
-- Remove `driver`, `secret`, `tables`, `access_ttl`, `refresh_ttl`, `cookies.access` and
-  `cookies.refresh` from `config/auth.php`, and their environment variables. The application
-  does not start while one of these options is in the file.
-- With `driver` set to `off`, delete `config/auth.php` instead. With `custom`, or another
-  users table, move the data to the tables of the module.
-- The migrations drop `refresh_tokens`, so every user has to enter again.
-- `Atria\Modules\Auth\JWT` is now `Atria\Modules\Mercure\JWT`, and `Config::getAuthConfig()`
-  no longer exists: use the `AuthConfig` service.
+To come from 1.x, follow [Upgrading to 2.0: Security](05-upgrading-security-2.0.md).
 
 ## CSRF
 
@@ -315,6 +334,8 @@ A route that other sites must call, such as a webhook, opts out with `csrf: fals
 ```php
 $router->post('/webhooks/payment', [WebhookController::class, 'payment'], csrf: false);
 ```
+
+`GET` routes are never checked, so they must not change state.
 
 ## Views
 

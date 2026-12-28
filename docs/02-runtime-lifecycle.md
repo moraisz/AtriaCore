@@ -34,7 +34,9 @@ For each request, the runtime follows this sequence:
 7. Send the resulting `Atria\Http\Response`.
 8. Route any exception through `HttpExceptionHandler`. A 5xx is written with `error_log()`
    (class, message, file, line, trace without arguments, and causes) and the client
-   receives only a generic message; a 4xx is not logged and its message is sent.
+   receives only a generic message, even after a form; a 4xx is not logged and its message
+   is sent, or stored in the session when a form is sent back to its page. The log has the
+   message as it is, so exceptions must not carry personal data or secrets.
 9. Close the session, if the request opened one, and release request-scoped state in a
    `finally` block.
 
@@ -60,9 +62,13 @@ hold the lock until the end of the request.
 An application without its own `php.ini` settings gets safe sessions: strict mode, and a
 cookie that is `HttpOnly`, `SameSite=Lax` and, when the request arrives over HTTPS
 (`Request::isSecure()`), `Secure`. `session.cookie_samesite = "Strict"` and
-`session.cookie_secure = 1` in `php.ini` are respected; weaker values are not. A session
-cookie whose file no longer exists reads as an empty session: it creates no file and no
-new cookie.
+`session.cookie_secure = 1` in `php.ini` are respected; weaker values are not. That includes
+`SameSite=None`, so an application shown inside another site cannot use the session there.
+With `cookie_secure = 1`, browsers do not keep the session over plain HTTP.
+
+With PHP's `files` handler, a session cookie whose file no longer exists reads as an empty
+session: it creates no file and no new cookie. With other handlers, strict mode may answer
+that read with a new cookie.
 
 Code must use `Session` instead of reading `$_SESSION` directly: after every request
 `Session::close()` writes the session and empties `$_SESSION`, so a worker never exposes
