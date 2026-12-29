@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Atria\Async\Async;
+use Atria\Async\Task;
 use Atria\Async\EventLoop;
 use Atria\Database\Connections\PooledConnection;
 use Atria\Database\Contracts\ConnectionLink;
@@ -12,7 +12,7 @@ use Atria\Database\Result;
 use Atria\System\Container;
 
 /**
- * In-memory link: records statements, can fail on demand and, inside Async::run()
+ * In-memory link: records statements, can fail on demand and, inside Task::run()
  * tasks, waits `latency` seconds on the event loop like a real server.
  */
 final class FakeLink implements ConnectionLink
@@ -174,7 +174,7 @@ test('concurrent tasks borrow separate links up to pool_size', function () {
     $db = fakePool(['pool_size' => 2]);
     $db->latency = 0.02;
 
-    $links = Async::concurrently(...array_fill(0, 4, fn() => $db->execute('SELECT 1')->rows[0]['link']));
+    $links = Task::concurrently(...array_fill(0, 4, fn() => $db->execute('SELECT 1')->rows[0]['link']));
 
     expect($db->opened)->toHaveCount(2)
         ->and(array_unique($links))->toHaveCount(2);
@@ -197,7 +197,7 @@ test('concurrent queries are refused while the main flow holds a transaction', f
     $db = fakePool();
     $db->beginTransaction();
 
-    expect(fn() => Async::concurrently(fn() => $db->execute('SELECT 1')))
+    expect(fn() => Task::concurrently(fn() => $db->execute('SELECT 1')))
         ->toThrow(LogicException::class, 'transaction is open');
 });
 
@@ -205,7 +205,7 @@ test('each task keeps its own transaction', function () {
     $db = fakePool();
     $db->latency = 0.01;
 
-    Async::concurrently(
+    Task::concurrently(
         function () use ($db): void {
             $db->beginTransaction();
             $db->execute('INSERT INTO a');
@@ -298,7 +298,7 @@ test('lastInsertId reads the link that ran the insert', function () {
     $db = fakePool();
     $db->latency = 0.01;
 
-    $ids = Async::concurrently(
+    $ids = Task::concurrently(
         function () use ($db): ?string {
             $db->execute('INSERT INTO a');
 

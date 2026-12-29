@@ -177,7 +177,7 @@ class Config
     /**
      * Registers the thread's event loop and resolves it right away, so
      * flushRequestScope() resets it after every request, even when only
-     * Async::run() or Async::concurrently() used it.
+     * Task::run() or Task::concurrently() used it.
      */
     private function configureEventLoop(Container $container): void
     {

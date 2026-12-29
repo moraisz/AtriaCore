@@ -16,7 +16,7 @@ use mysqli_stmt;
 /**
  * One mysqli connection.
  *
- * Outside Async::run() tasks it runs native prepared statements. Inside a task it
+ * Outside Task::run() tasks it runs native prepared statements. Inside a task it
  * sends the query with MYSQLI_ASYNC (values escaped into the SQL, since async
  * mysqli has no prepared statements) and suspends until MySqlPoller sees the
  * result, so tasks on other connections keep running. Connecting blocks:

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Atria\Async\Async;
+use Atria\Async\Task;
 use Atria\Async\EventLoop;
 use Atria\Http\Client\Exceptions\HttpClientException;
 use Atria\Http\Client\HttpClient;
@@ -181,7 +181,7 @@ test('requests inside concurrently() overlap', function () {
     $urls = array_map(static fn(int $server): string => HttpTestServer::url('/sleep?ms=200', $server), [1, 2, 3]);
     $start = hrtime(true);
 
-    $bodies = Async::concurrently(
+    $bodies = Task::concurrently(
         ...array_map(fn(string $url): Closure => fn() => $this->http->get($url)->body, $urls),
     );
 

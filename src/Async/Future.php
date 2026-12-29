@@ -8,7 +8,7 @@ use LogicException;
 use Throwable;
 
 /**
- * Result of an Async::run() task.
+ * Result of a Task::run() task.
  *
  * @template T
  */

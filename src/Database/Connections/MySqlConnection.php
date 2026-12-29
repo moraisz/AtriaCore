@@ -7,7 +7,7 @@ namespace Atria\Database\Connections;
 use Atria\Database\Contracts\ConnectionLink;
 
 /**
- * MySQL and MariaDB through ext-mysqli. Queries inside Async::concurrently() run at
+ * MySQL and MariaDB through ext-mysqli. Queries inside Task::concurrently() run at
  * the same time on separate connections; see MySqlLink for the details.
  */
 class MySqlConnection extends PooledConnection
