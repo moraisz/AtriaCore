@@ -90,7 +90,7 @@ function freshIntegrationDatabase(string $driver): array
         test()->markTestSkipped("{$driver}: DB_TEST_*_HOST is not set or the PHP extension is missing");
     }
 
-    foreach (['login_attempts', 'logins', 'refresh_tokens', 'integration_notes', 'users', 'integration_items', 'migrations'] as $table) {
+    foreach (['login_attempts', 'logins', 'refresh_tokens', 'integration_notes', 'users', 'integration_items', 'integration_after', 'migrations'] as $table) {
         $db['schema']->drop($table);
     }
 
