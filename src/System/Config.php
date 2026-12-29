@@ -12,7 +12,9 @@ use Atria\Database\Drivers;
 use Atria\Database\Migrator;
 use Atria\Database\Schema\Schema;
 use Atria\Http\Client\HttpClient;
+use Atria\Http\Contracts\ExceptionHandler;
 use Atria\Http\EarlyHints;
+use Atria\Http\HttpExceptionHandler;
 use Atria\Http\Router;
 use Atria\Http\Session;
 use Atria\Cli\Command;
@@ -76,6 +78,7 @@ class Config
     public function configureApp(Container $container, Router $router): void
     {
         $this->configureContainer($container);
+        $this->configureExceptionHandler($container);
         $this->configureEventLoop($container);
         $this->configureHttpClient($container);
         $this->configureAuthConfig();
@@ -161,6 +164,13 @@ class Config
 
         foreach ($containerConfig['scoped'] ?? [] as $interface => $implementation) {
             $container->scoped($interface, $implementation);
+        }
+    }
+
+    private function configureExceptionHandler(Container $container): void
+    {
+        if (!$container->has(ExceptionHandler::class)) {
+            $container->bind(ExceptionHandler::class, HttpExceptionHandler::class);
         }
     }
 

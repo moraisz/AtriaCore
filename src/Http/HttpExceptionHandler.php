@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace Atria\Http;
 
+use Atria\Http\Contracts\ExceptionHandler;
 use Atria\Http\Exceptions\HttpException;
 use Atria\Modules\Mercure\Exceptions\MercureTransportException;
 
-final class HttpExceptionHandler
+/**
+ * The default exception handler. An application's own handler can receive it in the
+ * constructor and delegate to it.
+ */
+final class HttpExceptionHandler implements ExceptionHandler
 {
     /** The client only sees these: the exception goes to the log */
     private const array SERVER_ERRORS = [
@@ -26,15 +31,41 @@ final class HttpExceptionHandler
 
     public function handle(\Throwable $exception, ?Request $request): Response
     {
-        $statusCode = match (true) {
+        if ($this->statusCode($exception) >= 500) {
+            error_log($this->describe($exception));
+        }
+
+        return $this->respond($exception, $request);
+    }
+
+    /**
+     * Answers when the application's handler failed. Logs that failure and the original
+     * exception, whatever its status, because the application had no chance to report it.
+     *
+     * @internal Used by Atria\System\App.
+     */
+    public function handleAfterFailure(\Throwable $failure, \Throwable $exception, ?Request $request): Response
+    {
+        error_log("The application's exception handler failed. {$this->describe($failure)}");
+        error_log("Original exception: {$this->describe($exception)}");
+
+        return $this->respond($exception, $request);
+    }
+
+    private function statusCode(\Throwable $exception): int
+    {
+        return match (true) {
             $exception instanceof MercureTransportException => 502,
             $exception instanceof HttpException => $exception->getStatusCode(),
             default => 500,
         };
+    }
+
+    private function respond(\Throwable $exception, ?Request $request): Response
+    {
+        $statusCode = $this->statusCode($exception);
 
         if ($statusCode >= 500) {
-            error_log($this->describe($exception));
-
             return new Response()->json([
                 'error' => self::SERVER_ERRORS[$statusCode] ?? self::SERVER_ERRORS[500],
             ], $statusCode);
