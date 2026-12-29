@@ -7,17 +7,28 @@ namespace Atria\Database\AbstractClasses;
 use Closure;
 use Atria\Database\Contracts\QueryBuilder;
 
+/**
+ * Static access to one table, for simple reads and inserts. Rows are associative arrays, not
+ * instances of the model. For any other query, a subclass uses queryBuilder().
+ */
 abstract class Model
 {
     /** @var Closure(): QueryBuilder|null */
     private static ?Closure $resolver = null;
 
+    /** Name of the table. It enters the SQL unescaped. */
     abstract protected static function table(): string;
 
-    /** @return array<int, string> */
+    /**
+     * Columns that create() accepts; it ignores the others.
+     *
+     * @return array<int, string>
+     */
     abstract protected static function fillable(): array;
 
     /**
+     * Sets, for every model, the function that creates the query builders.
+     *
      * @internal Called by Config with the query builder of the container.
      * @param Closure(): QueryBuilder $resolver
      */
@@ -26,6 +37,11 @@ abstract class Model
         self::$resolver = $resolver;
     }
 
+    /**
+     * Returns a query builder from the container, with no table selected.
+     *
+     * @throws \RuntimeException When the application has not configured the database.
+     */
     protected static function queryBuilder(): QueryBuilder
     {
         if (self::$resolver === null) {
@@ -35,7 +51,11 @@ abstract class Model
         return (self::$resolver)();
     }
 
-    /** @return array<string, mixed>|null */
+    /**
+     * Returns the row whose `id` column has the value, or null when there is none.
+     *
+     * @return array<string, mixed>|null
+     */
     public static function findById(int|string $id): ?array
     {
         $result = static::queryBuilder()
@@ -47,7 +67,11 @@ abstract class Model
         return $result[0] ?? null;
     }
 
-    /** @return array<int, array<string, mixed>>|null */
+    /**
+     * Returns every row of the table, without a limit, or null when it is empty.
+     *
+     * @return array<int, array<string, mixed>>|null
+     */
     public static function findAll(): ?array
     {
         $result = static::queryBuilder()
@@ -59,6 +83,12 @@ abstract class Model
     }
 
     /**
+     * Inserts one row and returns it as the database stored it, with generated values. Keys that
+     * are not in fillable() are dropped without an error.
+     *
+     * On MySQL and MariaDB the row is read back by its generated id, so the table needs an
+     * auto-increment `id`.
+     *
      * @param array<string, mixed> $data
      * @return array<string, mixed>
      */

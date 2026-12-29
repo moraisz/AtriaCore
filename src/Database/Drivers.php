@@ -18,6 +18,8 @@ use Atria\Database\Schema\Grammars\SchemaGrammar;
 use Atria\Database\Schema\Grammars\SqliteSchemaGrammar;
 
 /**
+ * The supported database drivers and the classes that implement each one.
+ *
  * @internal Used by Config.
  */
 final class Drivers
@@ -47,6 +49,8 @@ final class Drivers
     ];
 
     /**
+     * Returns the classes of the driver, or null when the name is unknown. The name is case-sensitive.
+     *
      * @return array{connection: class-string<DatabaseConnection>, query_builder: class-string<QueryBuilder>, schema_grammar: class-string<SchemaGrammar>}|null
      */
     public static function resolve(string $driver): ?array

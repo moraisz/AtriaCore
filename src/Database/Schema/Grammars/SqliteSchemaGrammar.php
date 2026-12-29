@@ -7,6 +7,8 @@ namespace Atria\Database\Schema\Grammars;
 use Atria\Database\Schema\ColumnDefinition;
 
 /**
+ * SQLite dialect. Most declared types only suggest how SQLite stores the value.
+ *
  * @internal Created by Config for the driver of config/database.php.
  */
 final class SqliteSchemaGrammar extends SchemaGrammar

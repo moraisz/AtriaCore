@@ -9,6 +9,9 @@ use Atria\Database\Contracts\DatabaseConnection;
 use Atria\Database\Contracts\PreparesQueries;
 
 /**
+ * Builds the SQL that the drivers share. Each dialect extends it with how it creates and drops
+ * indexes, whether it has RETURNING and how it writes an OFFSET without LIMIT.
+ *
  * @internal Extended by the query builder of each driver and used by AuthManager; applications use the QueryBuilder contract.
  */
 abstract class SqlQueryBuilder implements QueryBuilder
@@ -78,9 +81,6 @@ abstract class SqlQueryBuilder implements QueryBuilder
         $this->prepared = false;
     }
 
-    /**
-     * @param array<int, string> $columns
-     */
     public function select(array $columns): self
     {
         $this->select = $columns;
@@ -184,18 +184,14 @@ abstract class SqlQueryBuilder implements QueryBuilder
         $this->offset = $offset;
         return $this;
     }
-    /**
-     * @param array<int, string> $columns
-     */
+
     public function insertInto(string $tableName, array $columns): self
     {
         $this->insertTable = $tableName;
         $this->insertColumns = $columns;
         return $this;
     }
-    /**
-     * @param array<int,mixed> $data
-     */
+
     public function values(array $data): self
     {
         $this->insertValues[] = $data;
@@ -210,9 +206,7 @@ abstract class SqlQueryBuilder implements QueryBuilder
         $this->updateTable = $tableName;
         return $this;
     }
-    /**
-     * @param array<string, mixed> $data
-     */
+
     public function set(array $data): self
     {
         $set = [];
@@ -225,9 +219,6 @@ abstract class SqlQueryBuilder implements QueryBuilder
         return $this;
     }
 
-    /**
-     * @param array<int, string> $columns
-     */
     public function returning(array $columns = ['*']): self
     {
         $this->returning = $columns;
@@ -240,9 +231,7 @@ abstract class SqlQueryBuilder implements QueryBuilder
         $this->deleteFrom = $tableName;
         return $this;
     }
-    /**
-     * @param array<string, string> $columns
-     */
+
     public function createTable(string $tableName, array $columns): self
     {
         $this->createTable = $tableName;
@@ -392,12 +381,6 @@ abstract class SqlQueryBuilder implements QueryBuilder
         return "DROP TABLE IF EXISTS {$this->dropTable}";
     }
 
-    /**
-     * Executes the built query and returns the resulting rows.
-     * Shared across dialects since it only depends on the connection contract.
-     *
-     * @return array<int, array<string, mixed>>
-     */
     public function execute(): array
     {
         if ($this->insertTable !== '' && !$this->supportsReturning()) {
@@ -498,10 +481,6 @@ abstract class SqlQueryBuilder implements QueryBuilder
         return $this->first() !== null;
     }
 
-    /**
-     * @param array<int, mixed> $bindings
-     * @return array<int, array<string, mixed>>
-     */
     public function statement(string $sql, array $bindings = []): array
     {
         $this->reset();
@@ -581,24 +560,9 @@ abstract class SqlQueryBuilder implements QueryBuilder
         return $sql;
     }
 
-    /**
-     * Creates a regular (non-unique) index on one or more columns of a table.
-     *
-     * @param array<int, string> $columns
-     */
     abstract public function createIndex(string $indexName, string $tableName, array $columns): self;
 
-    /**
-     * Creates a unique index on one or more columns of a table.
-     *
-     * @param array<int, string> $columns
-     */
     abstract public function createUniqueIndex(string $indexName, string $tableName, array $columns): self;
 
-    /**
-     * Drops (removes) an existing index.
-     * $tableName is required by dialects (e.g. MySQL) where the index
-     * is scoped to the table, and can be omitted in others (e.g. PostgreSQL).
-     */
     abstract public function dropIndex(string $indexName, ?string $tableName = null): self;
 }

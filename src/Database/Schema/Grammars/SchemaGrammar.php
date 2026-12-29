@@ -8,6 +8,9 @@ use Atria\Database\Schema\Blueprint;
 use Atria\Database\Schema\ColumnDefinition;
 
 /**
+ * Turns a Blueprint and the other operations of Schema into the SQL of one dialect. It only
+ * returns the statements; Schema runs them.
+ *
  * @internal Extended by the grammar of each driver and used by Schema.
  */
 abstract class SchemaGrammar
@@ -18,7 +21,10 @@ abstract class SchemaGrammar
     abstract protected function type(ColumnDefinition $column): string;
 
     /**
+     * Statements that create the table of the Blueprint and its indexes.
+     *
      * @return array<int, string> CREATE TABLE followed by CREATE INDEX statements.
+     * @throws \InvalidArgumentException When a default value is not null or a scalar.
      */
     public function compileCreate(Blueprint $blueprint): array
     {
@@ -49,6 +55,7 @@ abstract class SchemaGrammar
         return [$table, ...$indexStatements];
     }
 
+    /** Statement that drops the table when it exists. The name is not quoted. */
     public function compileDrop(string $table): string
     {
         return "DROP TABLE IF EXISTS {$table}";
@@ -81,6 +88,7 @@ abstract class SchemaGrammar
         return true;
     }
 
+    /** Quotes a name that comes from the database, escaping the quotes inside it. */
     protected function quoteIdentifier(string $name): string
     {
         return '"' . str_replace('"', '""', $name) . '"';
@@ -139,6 +147,7 @@ abstract class SchemaGrammar
         return false;
     }
 
+    /** Options written after the closing parenthesis of CREATE TABLE. */
     protected function tableOptions(): string
     {
         return '';
@@ -155,16 +164,19 @@ abstract class SchemaGrammar
         };
     }
 
+    /** SQL literal of a boolean default value. */
     protected function booleanLiteral(bool $value): string
     {
         return $value ? '1' : '0';
     }
 
+    /** DECIMAL type with the precision and scale of the column, (8, 2) by default. */
     protected function decimalType(ColumnDefinition $column): string
     {
         return sprintf('DECIMAL(%d, %d)', $column->parameters['precision'] ?? 8, $column->parameters['scale'] ?? 2);
     }
 
+    /** VARCHAR type with the length of the column, 255 by default. */
     protected function varcharType(ColumnDefinition $column): string
     {
         return sprintf('VARCHAR(%d)', $column->parameters['length'] ?? 255);

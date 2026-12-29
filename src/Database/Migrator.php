@@ -11,6 +11,9 @@ use Atria\Database\Schema\Schema;
 use Closure;
 
 /**
+ * Runs and reverts the migrations found in the configured directories, in the order of their
+ * file names, and records the executed ones in the `migrations` table.
+ *
  * @internal Registered by Config; run it through `atria`.
  */
 final class Migrator
@@ -21,7 +24,9 @@ final class Migrator
     private readonly array $migrationPaths;
 
     /**
-     * @param string|array<int, string> $migrationsPath
+     * Connects to the database and creates the `migrations` table when it does not exist.
+     *
+     * @param string|array<int, string> $migrationsPath One or more directories.
      */
     public function __construct(QueryBuilder $queryBuilder, Schema $schema, string|array $migrationsPath)
     {

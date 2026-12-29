@@ -8,6 +8,9 @@ use Atria\Cli\Input;
 use Atria\Cli\Output;
 
 /**
+ * Shows a table with each migration and the batch it ran in, including those that ran but whose
+ * file no longer exists.
+ *
  * @internal Registered by Config; run it through `atria`.
  */
 final class MigrateStatusCommand extends MigrateCommand

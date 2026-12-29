@@ -38,17 +38,28 @@ abstract class Command
      */
     abstract public static function description(): string;
 
+    /**
+     * The arguments and options that the command accepts; none by default. The global options,
+     * such as --help and --verbose, are added to every command.
+     */
     public static function definition(): Definition
     {
         return new Definition();
     }
 
     /**
+     * Runs the command. The input was already checked against definition().
+     *
+     * An exception thrown here becomes an error message and self::FAILURE. After a Ctrl+C the exit
+     * code is self::INTERRUPTED, whatever this returns.
+     *
      * @return int Exit code (self::SUCCESS, self::FAILURE, ...).
      */
     abstract public function handle(Input $input, Output $output): int;
 
     /**
+     * Fills $prompt and $signals, which are therefore not available in the constructor.
+     *
      * @internal Called by CommandRunner before handle().
      */
     final public function bind(Prompt $prompt, Signals $signals): void

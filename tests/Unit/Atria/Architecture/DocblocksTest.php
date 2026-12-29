@@ -22,11 +22,8 @@ use Tests\Fixtures\docblocks\Nested\TraitWithoutDocblock;
  */
 const PENDING_DOCBLOCKS = [
 
-    'Atria\Database',
 
-    'Atria\Modules',
 
-    'Atria\Cli',
 ];
 
 /**

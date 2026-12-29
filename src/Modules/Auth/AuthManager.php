@@ -34,6 +34,8 @@ final readonly class AuthManager
     private AttemptLimiter $attemptLimiter;
 
     /**
+     * Runs no query: the resolver gives a new query builder for each one, when needed.
+     *
      * @param Closure(): QueryBuilder $queryBuilderResolver
      * @param (Closure(): int)|null $clock Current Unix time; time() by default.
      *
@@ -257,11 +259,15 @@ final readonly class AuthManager
         $this->deleteLogins($this->selectLogins()->where('user_id', '=', $userId));
     }
 
+    /** Where to send a visitor who needs a login: `redirect_guest_to` of config/auth.php. */
     public function redirectGuestTo(): string
     {
         return $this->config->redirectGuestTo;
     }
 
+    /**
+     * Where to send a user who already has a login: `redirect_authenticated_to` of config/auth.php.
+     */
     public function redirectAuthenticatedTo(): string
     {
         return $this->config->redirectAuthenticatedTo;

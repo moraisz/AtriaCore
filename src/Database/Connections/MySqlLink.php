@@ -43,7 +43,11 @@ final class MySqlLink implements ConnectionLink
     ) {}
 
     /**
+     * Connects and sets the charset, blocking the thread until the server answers.
+     *
      * @param array{host: string, port: string, database: string, username: string, password: string, charset: string} $config
+     * @param int $now Unix time that connectedAt() returns.
+     * @throws QueryException When the connection fails.
      */
     public static function open(array $config, EventLoop $loop, MySqlPoller $poller, int $now): self
     {

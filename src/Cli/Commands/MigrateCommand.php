@@ -19,6 +19,9 @@ abstract class MigrateCommand extends Command
     public function __construct(protected readonly Migrator $migrator) {}
 
     /**
+     * Creates the callback that prints a line, with the time taken, for each migration that ran or
+     * was rolled back. The Migrator calls it with the event, the migration and the seconds.
+     *
      * @return Closure(string, string, float): void
      */
     protected function reporter(Output $output): Closure
@@ -43,6 +46,8 @@ abstract class MigrateCommand extends Command
     }
 
     /**
+     * Creates the callback that tells the Migrator, before each migration, whether Ctrl+C was pressed.
+     *
      * @return Closure(): bool
      */
     protected function stopRequested(): Closure

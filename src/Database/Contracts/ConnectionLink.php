@@ -18,14 +18,20 @@ use Atria\Database\Result;
 interface ConnectionLink
 {
     /**
+     * Runs one statement and waits for its result.
+     *
      * @param array<int, mixed> $bindings Positional values for `?` placeholders.
+     * @throws \Atria\Database\Exceptions\QueryException When the statement fails or the connection is lost.
      */
     public function query(string $sql, array $bindings): Result;
 
+    /** Opens a transaction. PooledConnection makes sure that none is open. */
     public function begin(): void;
 
+    /** Commits the open transaction. */
     public function commit(): void;
 
+    /** Rolls back the open transaction. Between requests, rollbackBlocking() does it. */
     public function rollback(): void;
 
     /**
@@ -50,6 +56,7 @@ interface ConnectionLink
      */
     public function rollbackBlocking(): bool;
 
+    /** Closes the connection, even mid-query or in a transaction, which the server rolls back. */
     public function close(): void;
 
     /**

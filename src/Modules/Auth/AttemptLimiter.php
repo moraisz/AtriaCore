@@ -24,6 +24,8 @@ final readonly class AttemptLimiter
     private const int EXPIRED_PER_ATTEMPT = 10;
 
     /**
+     * Runs no query: the resolver gives a new query builder for each one, when needed.
+     *
      * @param Closure(): QueryBuilder $queryBuilderResolver
      */
     public function __construct(

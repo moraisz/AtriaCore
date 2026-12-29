@@ -10,6 +10,9 @@ use Atria\Cli\Option;
 use Atria\Cli\Output;
 
 /**
+ * Drops every table of the database, even those that no migration created, and runs all the
+ * migrations.
+ *
  * @internal Registered by Config; run it through `atria`.
  */
 final class MigrateFreshCommand extends MigrateCommand

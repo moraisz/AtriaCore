@@ -6,6 +6,7 @@ namespace Atria\Modules\Auth;
 
 use InvalidArgumentException;
 
+/** The checked options of config/auth.php, whose existence turns the Auth module on. */
 final readonly class AuthConfig
 {
     /**
@@ -23,6 +24,20 @@ final readonly class AuthConfig
         'cookies' => ['access', 'refresh'],
     ];
 
+    /**
+     * Checks the options. Names in the messages are those of config/auth.php.
+     *
+     * @param string $cookieSameSite Lax, Strict or None.
+     * @param string $redirectGuestTo Where AuthMiddleware sends a browser without a login.
+     * @param string $redirectAuthenticatedTo Where GuestMiddleware sends who has a login.
+     * @param int $loginIdleSeconds Time without use after which a login ends.
+     * @param int $loginMaxSeconds Time after which a login ends, even when used.
+     * @param int $passwordMinLength In characters.
+     * @param int $attemptsPerEmail Failed attempts allowed per email + IP in the window.
+     * @param int $attemptsPerIp Failed attempts allowed per IP in the window.
+     * @param int $attemptsWindow In seconds.
+     * @throws InvalidArgumentException When a value is out of its limits.
+     */
     public function __construct(
         public string $loginCookie = 'login_token',
         public bool $cookieSecure = true,
@@ -70,7 +85,11 @@ final readonly class AuthConfig
     }
 
     /**
+     * Creates the configuration from the file. A cookie name, same-site or redirect that is not a
+     * string is ignored, and takes its default.
+     *
      * @param array<string, mixed> $config The contents of config/auth.php; every option has a default.
+     * @throws InvalidArgumentException When an option is invalid or existed only in 1.x.
      */
     public static function fromArray(array $config): self
     {

@@ -63,8 +63,12 @@ abstract class PooledConnection implements DatabaseConnection, Resettable
     protected readonly EventLoop $loop;
 
     /**
-     * @param array<string, mixed> $config
+     * Prepares an empty pool; the first query or connect() opens the first link.
+     *
+     * @param array<string, mixed> $config The credentials of the driver, `pool_size` (default 4) and `max_lifetime`.
+     * @param EventLoop|null $loop The loop shared by the thread by default.
      * @param (Closure(): int)|null $clock Current Unix time; time() by default.
+     * @throws RuntimeException When the PHP extension of the driver is not loaded.
      */
     public function __construct(
         private readonly array $config = [],
@@ -282,11 +286,13 @@ abstract class PooledConnection implements DatabaseConnection, Resettable
         return $e->isConnectionError() || !$link->isHealthy();
     }
 
+    /** Current Unix time, from the clock given to the constructor. */
     protected function now(): int
     {
         return $this->clock !== null ? ($this->clock)() : time();
     }
 
+    /** Returns a config value as a string, or null when it is missing or not a scalar. */
     protected function configString(string $key): ?string
     {
         $value = $this->config[$key] ?? null;

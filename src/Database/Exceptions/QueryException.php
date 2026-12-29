@@ -11,6 +11,12 @@ use RuntimeException;
  */
 final class QueryException extends RuntimeException
 {
+    /**
+     * Creates the error with what the driver knows about the failure.
+     *
+     * @param string $sqlState Five characters; HY000 (general error) when the driver has no specific one.
+     * @param bool $uniqueViolation For drivers whose SQLSTATE does not tell it; see isUniqueViolation().
+     */
     public function __construct(
         string $message,
         private readonly string $sqlState = 'HY000',
@@ -20,6 +26,10 @@ final class QueryException extends RuntimeException
         parent::__construct($message, 0, $previous);
     }
 
+    /**
+     * The five-character SQLSTATE of the failure. HY000 means a general error; SQLite gives it to
+     * every statement that fails.
+     */
     public function sqlState(): string
     {
         return $this->sqlState;
