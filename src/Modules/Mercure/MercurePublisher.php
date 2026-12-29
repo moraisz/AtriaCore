@@ -6,14 +6,18 @@ namespace Atria\Modules\Mercure;
 
 use Atria\Modules\Mercure\Exceptions\MercureTransportException;
 
+/** Publishes updates to the Mercure hub that runs inside FrankenPHP, without an HTTP request. */
 final readonly class MercurePublisher
 {
     /** @var \Closure(array<int, string>|string, string, bool, ?string, ?string, ?int): string */
     private \Closure $publisher;
 
     /**
+     * Refuses to be created with Mercure disabled, so injecting the publisher then fails.
+     *
      * @param (callable(array<int, string>|string, string, bool, ?string, ?string, ?int): string)|null $publisher
      *     mercure_publish() by default.
+     * @throws \RuntimeException When Mercure is disabled.
      */
     public function __construct(MercureConfig $config, ?callable $publisher = null)
     {
@@ -22,7 +26,14 @@ final readonly class MercurePublisher
     }
 
     /**
+     * Sends an update to whoever is subscribed to one of the topics.
+     *
      * @param array<int, string>|string $topics
+     * @param bool $private Whether only subscribers with a token for the topic receive it.
+     * @param string|null $id Identifier of the update; the hub creates one by default.
+     * @param string|null $type Name of the event in the browser; "message" by default.
+     * @param int|null $retry Milliseconds the browser waits before it reconnects.
+     * @throws MercureTransportException When publishing fails, or outside FrankenPHP.
      */
     public function publish(
         array|string $topics,

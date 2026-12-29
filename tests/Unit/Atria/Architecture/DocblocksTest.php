@@ -24,9 +24,7 @@ const PENDING_DOCBLOCKS = [
 
     'Atria\Database',
 
-    'Atria\Modules',
 
-    'Atria\Cli',
 ];
 
 /**

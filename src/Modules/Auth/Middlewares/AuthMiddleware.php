@@ -9,6 +9,13 @@ use Atria\Modules\Auth\AuthManager;
 use Atria\Http\Request;
 use Atria\Http\Response;
 
+/**
+ * Lets only requests with a valid login reach the route. The others are redirected to
+ * `redirect_guest_to` when they accept HTML, and receive a 401 in JSON when they do not.
+ *
+ * The route finds the user in the request attributes `auth_user` (an AuthenticatedPrincipal),
+ * `auth_user_id` and `auth_email`.
+ */
 final class AuthMiddleware extends Middleware
 {
     public function __construct(private readonly AuthManager $authManager) {}

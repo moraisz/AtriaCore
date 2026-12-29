@@ -11,6 +11,9 @@ use Atria\Cli\Option;
 use Atria\Cli\Output;
 
 /**
+ * Rolls back the last batch of migrations, or as many as --steps or --all say, newest first.
+ * Ctrl+C stops it after the current migration.
+ *
  * @internal Registered by Config; run it through `atria`.
  */
 final class MigrateRollbackCommand extends MigrateCommand

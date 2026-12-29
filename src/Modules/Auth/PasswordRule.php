@@ -17,7 +17,10 @@ final readonly class PasswordRule
     public function __construct(private int $minLength) {}
 
     /**
-     * @throws InvalidPasswordException
+     * Accepts the password or throws, with a message that tells the visitor what to correct.
+     *
+     * @throws InvalidPasswordException When it is too short, is longer than MAX_BYTES or has a null
+     *                                  character.
      */
     public function check(#[\SensitiveParameter] string $password): void
     {

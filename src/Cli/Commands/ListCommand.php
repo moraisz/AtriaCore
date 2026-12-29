@@ -10,6 +10,8 @@ use Atria\Cli\Output;
 use Atria\Cli\CommandRunner;
 
 /**
+ * Lists every command, grouped by the prefix of its name. Runs when `atria` receives no command.
+ *
  * @internal Registered by Config; run it through `atria`.
  */
 final class ListCommand extends Command

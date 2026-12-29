@@ -8,6 +8,8 @@ use Atria\Cli\Input;
 use Atria\Cli\Output;
 
 /**
+ * Runs the pending migrations, all in one new batch. Ctrl+C stops it after the current one.
+ *
  * @internal Registered by Config; run it through `atria`.
  */
 final class MigrateRunCommand extends MigrateCommand

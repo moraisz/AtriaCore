@@ -33,9 +33,11 @@ final class Output
     private bool $verbose = false;
 
     /**
+     * Chooses the streams and whether to use colors.
+     *
      * @param resource|null $stdout Defaults to STDOUT.
      * @param resource|null $stderr Defaults to STDERR.
-     * @param bool|null $decorated Null detects it from the stream and NO_COLOR.
+     * @param bool|null $decorated Null detects it from $stdout and NO_COLOR.
      */
     public function __construct($stdout = null, $stderr = null, ?bool $decorated = null)
     {
@@ -45,6 +47,8 @@ final class Output
     }
 
     /**
+     * Whether the stream is a terminal and NO_COLOR is not set, or is empty.
+     *
      * @internal Used by the constructor.
      * @param resource $stream
      */
@@ -60,6 +64,8 @@ final class Output
     }
 
     /**
+     * Turns colors on or off, whatever the terminal supports.
+     *
      * @internal Called by CommandRunner for --ansi and --no-ansi.
      */
     public function setDecorated(bool $decorated): void
@@ -67,12 +73,15 @@ final class Output
         $this->decorated = $decorated;
     }
 
+    /** Whether style() adds colors. */
     public function isDecorated(): bool
     {
         return $this->decorated;
     }
 
     /**
+     * Changes what isVerbose() answers.
+     *
      * @internal Called by CommandRunner for --verbose.
      */
     public function setVerbose(bool $verbose): void
@@ -80,6 +89,10 @@ final class Output
         $this->verbose = $verbose;
     }
 
+    /**
+     * Whether the user asked for details with -v or --verbose. Nothing is hidden by itself: the
+     * command checks this before writing them.
+     */
     public function isVerbose(): bool
     {
         return $this->verbose;
@@ -99,36 +112,43 @@ final class Output
         return "\033[" . implode(';', $codes) . 'm' . $text . "\033[0m";
     }
 
+    /** Writes the text to stdout as it is, without a line break. */
     public function write(string $text): void
     {
         fwrite($this->stdout, $text);
     }
 
+    /** Writes the text to stdout with a line break. */
     public function line(string $text = ''): void
     {
         $this->write($text . PHP_EOL);
     }
 
+    /** Writes line breaks to stdout. */
     public function newLine(int $count = 1): void
     {
         $this->write(str_repeat(PHP_EOL, $count));
     }
 
+    /** Writes a line to stdout with a blue information mark. */
     public function info(string $message): void
     {
         $this->line($this->style('ℹ', 'blue') . ' ' . $message);
     }
 
+    /** Writes a line to stdout with a green check mark. */
     public function success(string $message): void
     {
         $this->line($this->style('✔', 'green') . ' ' . $message);
     }
 
+    /** Writes a yellow line with a warning mark. It goes to stdout, unlike error(). */
     public function warning(string $message): void
     {
         $this->line($this->style('⚠', 'yellow') . ' ' . $this->style($message, 'yellow'));
     }
 
+    /** Writes a red line with a cross mark to stderr. It does not end the command. */
     public function error(string $message): void
     {
         fwrite($this->stderr, $this->style('✖', 'red') . ' ' . $this->style($message, 'red') . PHP_EOL);
