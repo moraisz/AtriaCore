@@ -16,6 +16,7 @@ final class Router
     /** @var array<int, array<string, mixed>> */
     private array $routes = [];
 
+    /** @internal Created by App. */
     public function __construct(private readonly Container $container) {}
 
     /**

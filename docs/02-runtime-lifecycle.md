@@ -189,8 +189,11 @@ schema builder, and of the query builder when the application registers none.
 Registering any other service that the Core registers, such as `Session`, `HttpClient` or
 `AuthManager`, stops the boot with an error that names the service and lists the contracts.
 The rule does not depend on what is active: `AuthManager` is refused without `config/auth.php`
-too. A `WorkerRuntime` or an `Output` is passed to `App` instead, in the constructor and in
-`handleCommand()`.
+too. An `Output` is passed to `App::handleCommand()` instead.
+
+With its own `QueryBuilder`, an application does not get the prepared query that identifies the
+login on PostgreSQL ([Concurrent queries](03-modules.md#concurrent-queries)). The Auth module
+then runs that query the common way, with the same results.
 
 Inside the Core, `Atria\System\CoreServices` holds both lists. A service that `App` or `Config`
 starts to register must be added there, and `ContainerPrecedenceTest` fails until it is.
@@ -198,8 +201,8 @@ starts to register must be added there, and `ContainerPrecedenceTest` fails unti
 ## FrankenPHP Worker Mode
 
 When `config/franken.php` enables `worker_mode`, the same application container handles
-multiple requests. `App` delegates the request loop to `WorkerRuntime`, whose production
-implementation calls `frankenphp_handle_request()`.
+multiple requests. `App` delegates the request loop to the internal `WorkerRuntime`, whose
+production implementation calls `frankenphp_handle_request()`.
 
 After every request, including an exception path, the container calls
 `flushRequestScope()`:
@@ -240,8 +243,7 @@ browser starts downloading them while the application still builds the page. Lis
   redirect or an error. A request without a route gets no hints.
 - Only `GET` requests over HTTP/2 or HTTP/3, from clients whose `Accept` header names
   `text/html`, receive it.
-- It works with and without worker mode, through `WorkerRuntime::sendEarlyHints()`. Outside
-  FrankenPHP it does nothing.
+- It works with and without worker mode. Outside FrankenPHP it does nothing.
 - The final response keeps its status and its own `Link` headers, without the hints.
 
 A route can add its own assets with the `earlyHints` parameter of `get()`, `post()`, `put()`
@@ -280,7 +282,8 @@ Upgrading to 2.0:
 - `early_hints` is no longer a boolean: use the array above. The old format stops the boot.
 - `Request::startEarlyHints()` and the `earlyHints` parameter of
   `Request::createFromGlobals()` were removed, along with their fixed asset paths.
-- `WorkerRuntime` has a new method, `sendEarlyHints()`, and is now internal to the Core.
+- `WorkerRuntime` is now internal to the Core: an application no longer implements it or passes
+  one to `App`.
 
 ## Threads and Concurrency
 
@@ -315,7 +318,7 @@ after another.
 
 ## Testing Lifecycle Behavior
 
-Worker behavior is tested without requiring FrankenPHP. Feature tests supply a fake
+The Core tests worker behavior without requiring FrankenPHP. Its feature tests supply a fake
 `WorkerRuntime`, set request globals, and invoke the handler repeatedly. Follow this
 pattern when adding behavior that differs between a single request and a persistent
 worker.

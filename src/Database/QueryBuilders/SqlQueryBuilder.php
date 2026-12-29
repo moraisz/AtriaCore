@@ -9,7 +9,7 @@ use Atria\Database\Contracts\DatabaseConnection;
 use Atria\Database\Contracts\PreparesQueries;
 
 /**
- * @internal Extended by the query builder of each driver; applications use the QueryBuilder contract.
+ * @internal Extended by the query builder of each driver and used by AuthManager; applications use the QueryBuilder contract.
  */
 abstract class SqlQueryBuilder implements QueryBuilder
 {

@@ -80,14 +80,14 @@ longer need to [go back](#going-back-to-1x).
 | `Config::getAuthConfig()`, `AuthConfig::isEnabled()` and `usesStandardMigrations()` | The `AuthConfig` service, which exists only with `config/auth.php` |
 
 Constructors changed too. This matters only to code that creates these objects itself, such as
-tests, instead of receiving them from the container:
+tests, instead of receiving them from the container. `AuthManager` and `ViewManager` are not in the
+table: their constructors also changed, and are internal now, so always receive these services from
+the container.
 
 | Class | Constructor in 2.0 |
 | --- | --- |
-| `AuthManager` | `($queryBuilderResolver, $config, $passwordHasher, $clock)`, without `AuthTokenService`; the last two are optional |
 | `AuthConfig` | Other options, all with a default: use named arguments, or `AuthConfig::fromArray()` |
 | `HttpExceptionHandler` | `(?Session $session = null)`, without `CsrfManager` |
-| `ViewManager` | `($config, ?ViteManager $viteManager = null)`, without `CsrfManager` |
 | `HttpException` and `AuthenticationException` | A new last argument, `array $headers = []` |
 
 Behavior that changed:

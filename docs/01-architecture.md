@@ -37,8 +37,10 @@ The main namespaces in `src/` are:
 | `Atria\Modules` | Optional framework services such as Auth, Mercure, View, and Vite. |
 | `Atria\Helpers` | Small shared utilities. |
 
-Within a subsystem, `Contracts` contains interfaces and `AbstractClasses` contains only
-the base classes that applications extend: `Controller` and `Middleware` in `Atria\Http`,
+Within a subsystem, `Contracts` contains interfaces. The public ones are the contracts that
+an application may implement ([Extension Points](#extension-points)). The others, such as
+`ConnectionLink` and `WorkerRuntime`, have `@internal` and only the framework implements them.
+`AbstractClasses` contains only the base classes that applications extend: `Controller` and `Middleware` in `Atria\Http`,
 `Model` and `Migration` in `Atria\Database`, and `Command` in `Atria\Cli`. An abstract class
 that only the framework extends stays next to its subclasses, such as `PooledConnection` in
 `Atria\Database\Connections` and `SqlQueryBuilder` in `Atria\Database\QueryBuilders`. Keep
@@ -47,7 +49,7 @@ this distinction when adding new APIs.
 ## Inheritance and Internal API
 
 Every concrete class in `src/` is `final`. Applications extend the framework by inheriting
-from a base class of `AbstractClasses` or by implementing a contract. The exceptions are
+from a base class of `AbstractClasses` or by implementing a public contract. The exceptions are
 `Atria\Http\Exceptions\HttpException` and
 `Atria\Modules\Auth\Exceptions\AuthenticationException`, which exist to be specialized. A
 class can be opened later without breaking anyone, but closing one is a breaking change.

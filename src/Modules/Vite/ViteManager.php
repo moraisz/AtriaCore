@@ -9,6 +9,7 @@ use Atria\Modules\Vite\Exceptions\ViteManifestNotFoundException;
 
 final readonly class ViteManager
 {
+    /** @internal Created by Config. */
     public function __construct(private ViteConfig $config) {}
 
     public function tags(): string

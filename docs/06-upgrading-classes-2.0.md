@@ -167,6 +167,8 @@ application of 1.x may use:
 | `Migrator` | The `migrate:*` commands |
 | The connections and query builders of each driver, as the type of a parameter | `DatabaseConnection` and `QueryBuilder` |
 | `System\Config` | The files of `config/`, or a service of the application |
+| The constructors of `AuthManager`, `ViewManager` and `ViteManager` | The service that the container gives |
+| The constructor of `Router` | The `Router` that the classes of `config/routes.php` receive |
 | `Request::setParams()` | `setAttribute()` |
 | `Container::flushRequestScope()` | Nothing: the framework calls it after each request |
 

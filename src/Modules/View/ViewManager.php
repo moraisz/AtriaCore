@@ -18,6 +18,7 @@ final class ViewManager
     /** @var array<string, mixed> */
     private array $data = [];
 
+    /** @internal Created by Config. */
     public function __construct(
         private readonly ViewConfig $config,
         private readonly ?ViteManager $viteManager = null,

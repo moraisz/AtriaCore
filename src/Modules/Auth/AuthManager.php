@@ -36,6 +36,8 @@ final readonly class AuthManager
     /**
      * @param Closure(): QueryBuilder $queryBuilderResolver
      * @param (Closure(): int)|null $clock Current Unix time; time() by default.
+     *
+     * @internal Created by Config.
      */
     public function __construct(
         Closure $queryBuilderResolver,
