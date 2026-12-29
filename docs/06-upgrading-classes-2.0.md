@@ -6,14 +6,16 @@ container rule of 2.0. The steps change only code, and none of them touches the 
 2.0 has other breaking changes, each with its own instructions:
 
 - [Security](05-upgrading-security-2.0.md): auth, the CSRF token, Mercure keys, the server and the
-  deploy. Start with it, because its deploy step puts the whole upgrade in production.
+  deploy. Its deploy step puts the whole upgrade in production, so do it after everything else.
 - [Database](03-modules.md#database-and-migrations): PDO was removed. See its "Upgrading to 2.0"
   list.
 - [CLI](03-modules.md#cli): the commands have new names, at the end of that section.
 - [Early Hints](02-runtime-lifecycle.md#early-hints): the new format of `config/franken.php`, at the
   end of that section.
-- The package no longer has the `extensions/` directory. A `Dockerfile` that copies it must stop
-  doing so.
+- The package no longer has the `extensions/` directory. In a `Dockerfile` that copies it, remove
+  the stage that compiles FrankenPHP with it and the lines that copy that binary: the official
+  `dunglas/frankenphp` image is enough. The function `repeat_this()` no longer exists. The
+  database also needs another PHP extension, such as `pgsql` instead of `pdo_pgsql`.
 
 An application that already ran an unreleased 2.0 also needs
 [the last section](#from-an-unreleased-20).
@@ -182,6 +184,9 @@ grep -rnE --include='*.php' --exclude-dir=vendor 'function (setRequest|setRespon
   classes that extend a `final` one and the methods that override a `final` one.
 - `vendor/bin/atria list` loads `config/container.php`, so it fails when the file registers a
   service that the application cannot replace.
+- Open a page of the application. Only the HTTP boot checks `config/franken.php` and the Mercure
+  key, so `atria list` works with the old format of `early_hints`. The page does not open then,
+  and the error is in the log of the server.
 
 ## From an unreleased 2.0
 

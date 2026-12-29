@@ -2,7 +2,8 @@
 
 How to take an application from 1.x to the authentication, CSRF protection and safe defaults of
 2.0. Do the steps in order: 1 to 7 change the code and the configuration, and step 8 puts them in
-production.
+production. The application starts again only after the other changes below, so finish them before
+step 8.
 
 Plan for two effects on the users:
 
@@ -18,7 +19,9 @@ composer require moraisz/atria-core:^2.0
 
 2.0 has other breaking changes. The code also needs
 [Classes and Extension Points](06-upgrading-classes-2.0.md), which covers the new names and the
-classes that can no longer be extended. See too the "Upgrading to 2.0" lists of
+classes that can no longer be extended. Do
+[its step 1](06-upgrading-classes-2.0.md#1-update-the-names) now: while a file of `config/` uses
+`EnvHelper`, no `atria` command runs. See too the "Upgrading to 2.0" lists of
 [database](03-modules.md#database-and-migrations), [CLI](03-modules.md#cli) (the commands have new
 names) and [Early Hints](02-runtime-lifecycle.md#early-hints).
 
@@ -116,11 +119,11 @@ The router checks every `POST`, `PUT` and `DELETE` route by the headers of the b
    do not trust cookies in them. Servers that send webhooks do not send the headers that are
    checked, and work without it.
 
-These should find nothing in the application:
+From the root of the application, these should find nothing:
 
 ```bash
-grep -rniE 'csrf_?token|x-csrf-token|CsrfMiddleware|CsrfManager' app config public --include='*.php' --include='*.js'
-grep -rnE 'issuePairForUser|attachCookies|clearCookies|decodeAccessToken|refreshCookieName|Auth\\JWT' app config
+grep -rniE --include='*.php' --include='*.js' --exclude-dir={vendor,node_modules,build} 'csrf_?token|x-csrf-token|CsrfMiddleware|CsrfManager' .
+grep -rnE --include='*.php' --exclude-dir=vendor 'issuePairForUser|attachCookies|clearCookies|decodeAccessToken|refreshCookieName|Auth\\JWT' .
 ```
 
 ## 5. Replace weak Mercure keys
@@ -133,9 +136,9 @@ one for the subscriber, and give the hub the same values:
 vendor/bin/atria key:generate
 ```
 
-The command needs the `config/auth.php` of step 1. The Core never sees the publisher key: check
-that one yourself, because whoever knows it can publish to any topic. Pages opened before the
-change must be reloaded to receive messages again.
+The command needs the `config/auth.php` of step 1 and the new name of `EnvHelper`. The Core never
+sees the publisher key: check that one yourself, because whoever knows it can publish to any
+topic. Pages opened before the change must be reloaded to receive messages again.
 
 Call `$response->clearMercureAuthorization()` where the user leaves, next to `logout()`, which does
 not touch the cookie of Mercure. See [its limits](03-modules.md#mercure).
@@ -246,7 +249,7 @@ then on. If 2.0 starts before the migrations, pages without auth work and every 
 With Docker, a one-off container runs the commands before the application starts:
 
 ```bash
-docker compose run --rm app ./atria migrate:run
+docker compose run --rm app vendor/bin/atria migrate:run
 ```
 
 ## 9. Check
