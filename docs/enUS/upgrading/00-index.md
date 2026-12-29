@@ -40,8 +40,8 @@ it and the lines that copy that binary: the official `dunglas/frankenphp` image 
 
 Do steps [2](2.0-classes.md#2-stop-extending-closed-classes),
 [3](2.0-classes.md#3-review-configcontainerphp) and
-[4](2.0-classes.md#4-leave-the-internal-api) of the classes guide. The third one comes before the
-auth because a service that cannot be registered in `config/container.php` stops `atria` too.
+[4](2.0-classes.md#4-leave-the-internal-api) of the classes guide. Step 3 comes before the auth
+because a service that cannot be registered in `config/container.php` stops `atria` too.
 
 Some classes that applications extend have new methods. Rename a method of yours that has one of
 these names for another purpose:

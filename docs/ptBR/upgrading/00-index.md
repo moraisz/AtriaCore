@@ -41,7 +41,7 @@ que copiam esse binário: a imagem oficial `dunglas/frankenphp` basta.
 
 Siga os passos [2](2.0-classes.md#2-deixe-de-estender-classes-fechadas),
 [3](2.0-classes.md#3-revise-configcontainerphp) e
-[4](2.0-classes.md#4-deixe-de-usar-a-api-interna) do guia de classes. O terceiro vem antes da auth
+[4](2.0-classes.md#4-deixe-de-usar-a-api-interna) do guia de classes. O passo 3 vem antes da auth
 porque um serviço que não pode ser registrado em `config/container.php` também impede o `atria` de
 rodar.
 
