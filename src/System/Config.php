@@ -44,6 +44,8 @@ use Atria\Modules\View\ViewManager;
 use Atria\System\Contracts\WorkerRuntime;
 
 /**
+ * Loads the files in config/, checks them and registers the services they describe.
+ *
  * @internal Used by App to configure the container and the router.
  */
 final class Config
@@ -64,6 +66,7 @@ final class Config
     private array $frankenConfig;
     private MercureConfig $mercureConfig;
 
+    /** Only resolves the paths of the files in the directory; the configure methods load them. */
     public function __construct(string $configPath)
     {
         $this->configPath = rtrim($configPath, '/');
@@ -78,6 +81,10 @@ final class Config
         $this->commandsConfigPath = $this->configPath . '/commands.php';
     }
 
+    /**
+     * Prepares the HTTP boot: registers the services and the application's routes. Fails when a
+     * required file is missing or invalid, or when Mercure is on without a valid subscribe key.
+     */
     public function configureApp(Container $container, Router $router): void
     {
         $this->configureContainer($container);
@@ -96,6 +103,10 @@ final class Config
         $this->configureRoutes($router);
     }
 
+    /**
+     * Prepares the CLI boot: registers the services, the migrator and the commands. Loads neither
+     * the routes nor config/franken.php, and accepts an invalid Mercure key.
+     */
     public function configureCli(Container $container): void
     {
         $this->configureContainer($container);
@@ -391,6 +402,8 @@ final class Config
     }
 
     /**
+     * The content of config/franken.php. Available only after configureApp().
+     *
      * @return array<string, mixed>
      */
     public function getFrankenConfig(): array

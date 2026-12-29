@@ -5,11 +5,18 @@ declare(strict_types=1);
 namespace Atria\System\Contracts;
 
 /**
+ * What the Core needs from the server that runs the PHP worker.
+ *
  * @internal Used by App and EarlyHints to talk to the server; the Core's tests replace it.
  */
 interface WorkerRuntime
 {
-    /** @param callable(): void $handler */
+    /**
+     * Waits for the next request and runs the handler for it.
+     *
+     * @param callable(): void $handler
+     * @return bool false when the worker must stop.
+     */
     public function handle(callable $handler): bool;
 
     /**

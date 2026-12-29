@@ -81,6 +81,7 @@ final class CoreServices
      *
      * @param class-string $contract
      * @param bool $shared Whether every resolution returns the same instance.
+     * @throws \LogicException When the contract is not replaceable.
      */
     public static function registerDefault(
         Container $container,
@@ -103,7 +104,11 @@ final class CoreServices
         }
     }
 
-    /** @throws \InvalidArgumentException When the application cannot register the service. */
+    /**
+     * Refuses a service of config/container.php that belongs to the Core and has no replacement.
+     *
+     * @throws \InvalidArgumentException When the application cannot register the service.
+     */
     public static function assertReplaceable(string $service): void
     {
         if (in_array($service, self::FIXED, true)) {

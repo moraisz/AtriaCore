@@ -29,6 +29,7 @@ final class Future
      */
     public function __construct(private readonly EventLoop $loop) {}
 
+    /** Whether the task has ended, with a value or an exception, so await() would not wait. */
     public function isComplete(): bool
     {
         return $this->complete;
@@ -56,8 +57,11 @@ final class Future
     }
 
     /**
+     * Stores the value of the task and wakes up who awaits it.
+     *
      * @internal Called by EventLoop::async() when the task returns.
      * @param T $value
+     * @throws LogicException When the Future is already complete.
      */
     public function complete(mixed $value): void
     {
@@ -65,7 +69,10 @@ final class Future
     }
 
     /**
+     * Stores the exception of the task, which await() rethrows, and wakes up who awaits it.
+     *
      * @internal Called by EventLoop::async() when the task throws.
+     * @throws LogicException When the Future is already complete.
      */
     public function fail(Throwable $error): void
     {
