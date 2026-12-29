@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Atria\System;
 
-use Atria\Http\Request;
 use Atria\Http\HttpExceptionHandler;
+use Atria\Http\Request;
+use Atria\Http\Response;
+use Atria\Http\Contracts\ExceptionHandler;
 use Atria\System\Container;
 use Atria\System\Config;
 use Atria\Http\Router;
@@ -95,20 +97,44 @@ class App
             // send response
             $response->send();
         } catch (\Throwable $e) {
-            $exceptionHandler = $this->container->make(HttpExceptionHandler::class);
-
-            if (!$exceptionHandler instanceof HttpExceptionHandler) {
-                throw new \RuntimeException('Invalid HTTP exception handler binding.');
-            }
-
-            $errorResponse = $exceptionHandler->handle($e, $request);
-            $errorResponse->send();
+            $this->handleException($e, $request)->send();
         } finally {
             // The session starts lazily (Atria\Http\Session); close it if this request used it.
             new Session()->close();
 
             $this->container->flushRequestScope();
             gc_collect_cycles();
+        }
+    }
+
+    /**
+     * A failure of the application's handler must not lose the original exception
+     * nor stop the worker, so the default handler takes over.
+     */
+    private function handleException(\Throwable $exception, ?Request $request): Response
+    {
+        $bufferLevel = ob_get_level();
+
+        try {
+            $handler = $this->container->make(ExceptionHandler::class);
+
+            if (!$handler instanceof ExceptionHandler) {
+                throw new \RuntimeException(sprintf(
+                    '%s must implement %s.',
+                    get_debug_type($handler),
+                    ExceptionHandler::class,
+                ));
+            }
+
+            return $handler->handle($exception, $request);
+        } catch (\Throwable $failure) {
+            // The unfinished output of the handler would be sent before the response
+            while (ob_get_level() > $bufferLevel) {
+                ob_end_clean();
+            }
+
+            // Not from the container, which may be what failed
+            return new HttpExceptionHandler()->handleAfterFailure($failure, $exception, $request);
         }
     }
 
