@@ -83,20 +83,35 @@ modules; inject a contract or a focused service instead.
 
 ## Extension Points
 
-Applications extend Core through configuration and public contracts:
+Applications extend Core by inheriting from a base class, by replacing a contract, and
+through configuration.
 
-- Register bindings, singletons, and request-scoped services in `config/container.php`. Of the
-  services of the Core, only [four contracts](02-runtime-lifecycle.md#replacing-core-services)
-  can be replaced there.
+| Base class | Extend it to write |
+| --- | --- |
+| `Atria\Http\AbstractClasses\Controller` | The controllers of the routes. |
+| `Atria\Http\AbstractClasses\Middleware` | Code that runs around a route. |
+| `Atria\Database\AbstractClasses\Model` | Classes that query the database. |
+| `Atria\Database\AbstractClasses\Migration` | Migrations. |
+| `Atria\Cli\AbstractClasses\Command` | Commands of `atria`, listed in `config/commands.php`. |
+
+Only these four services of the Core can be replaced, by registering an implementation of
+the contract in `config/container.php`
+([Replacing Core services](02-runtime-lifecycle.md#replacing-core-services)):
+
+| Contract | Implement it to change |
+| --- | --- |
+| `Atria\Http\Contracts\ExceptionHandler` | The error responses and what is logged. |
+| `Atria\Modules\Auth\Contracts\PasswordHasher` | How passwords are hashed. |
+| `Atria\Database\Contracts\DatabaseConnection` | How SQL reaches the database. |
+| `Atria\Database\Contracts\QueryBuilder` | How models, Auth and migrations build queries. |
+
+Applications also:
+
+- Register their own bindings, singletons, and request-scoped services in
+  `config/container.php`.
 - Register route classes in `config/routes.php`.
-- Implement HTTP controllers from `Atria\Http\AbstractClasses\Controller` and middleware
-  from `Atria\Http\AbstractClasses\Middleware`.
-- Extend `Atria\Cli\AbstractClasses\Command` and register the class in `config/commands.php`
-  to add a command to `atria`.
 - Depend on database interfaces such as `DatabaseConnection` and `QueryBuilder` rather
   than a concrete driver when the abstraction is sufficient.
-- Implement `Atria\Modules\Auth\Contracts\PasswordHasher` and register it in
-  `config/container.php` to change how passwords are hashed.
 - Implement `Atria\System\Contracts\Resettable` for long-lived services that retain
   request-specific state.
 

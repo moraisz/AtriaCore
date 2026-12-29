@@ -213,7 +213,8 @@ Upgrading to 2.0:
   `ConnectionLink` of the caller's open transaction (or null), SQLite its `SQLite3` object.
 - `PdoConnection` was removed, and applications can no longer extend the connections, query
   builders and schema grammars of the Core. A custom connection implements
-  `DatabaseConnection`, and a custom query builder implements `QueryBuilder`.
+  `DatabaseConnection`, and a custom query builder implements `QueryBuilder`
+  ([all the closed classes](06-upgrading-classes-2.0.md#2-stop-extending-closed-classes)).
 - `Migrator::run()` and `rollback()` return the migrations they handled instead of printing them.
 - The PHP session starts lazily: code reading `$_SESSION` directly must go through
   `Atria\Http\Session` (see the runtime lifecycle).

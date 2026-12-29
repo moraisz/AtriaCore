@@ -17,6 +17,7 @@ Technical documentation for framework contributors is available in [`docs/00-ind
 - [Built-in Modules](docs/03-modules.md)
 - [Contributing](docs/04-contributing.md)
 - [Upgrading to 2.0: Security](docs/05-upgrading-security-2.0.md)
+- [Upgrading to 2.0: Classes and Extension Points](docs/06-upgrading-classes-2.0.md)
 
 ## Requirements
 

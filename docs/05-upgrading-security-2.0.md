@@ -16,7 +16,9 @@ Update the package first:
 composer require moraisz/atria-core:^2.0
 ```
 
-2.0 has other breaking changes. See the "Upgrading to 2.0" lists of
+2.0 has other breaking changes. The code also needs
+[Classes and Extension Points](06-upgrading-classes-2.0.md), which covers the new names and the
+classes that can no longer be extended. See too the "Upgrading to 2.0" lists of
 [database](03-modules.md#database-and-migrations), [CLI](03-modules.md#cli) (the commands have new
 names) and [Early Hints](02-runtime-lifecycle.md#early-hints).
 
