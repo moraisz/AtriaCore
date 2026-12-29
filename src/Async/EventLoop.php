@@ -18,6 +18,8 @@ use WeakMap;
  * running the loop until its Suspension resolves, so synchronous callers keep
  * working unchanged; code inside a `Task::run()` Fiber suspends and lets the loop
  * drive the other Fibers. reset() drops everything left over after a request.
+ *
+ * @internal Used by Task, HttpClient and the database drivers; applications use Task.
  */
 final class EventLoop implements Resettable
 {

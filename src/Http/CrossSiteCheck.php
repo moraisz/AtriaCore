@@ -7,6 +7,8 @@ namespace Atria\Http;
 /**
  * Tells whether a request that changes state came from another site (CSRF), by the
  * headers that browsers send and a page cannot change.
+ *
+ * @internal Used by Router.
  */
 final class CrossSiteCheck
 {

@@ -14,6 +14,8 @@ use RuntimeException;
 /**
  * Saves the root certificate of Caddy's local CA in the application and prints
  * how to trust it. The system is never changed: the developer runs the commands.
+ *
+ * @internal Registered by Config; run it through `atria`.
  */
 final class TlsTrustCommand extends Command
 {

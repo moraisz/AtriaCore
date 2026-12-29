@@ -44,6 +44,21 @@ that only the framework extends stays next to its subclasses, such as `PooledCon
 `Atria\Database\Connections` and `SqlQueryBuilder` in `Atria\Database\QueryBuilders`. Keep
 this distinction when adding new APIs.
 
+## Inheritance and Internal API
+
+Every concrete class in `src/` is `final`. Applications extend the framework by inheriting
+from a base class of `AbstractClasses` or by implementing a contract. The exceptions are
+`Atria\Http\Exceptions\HttpException` and
+`Atria\Modules\Auth\Exceptions\AuthenticationException`, which exist to be specialized. A
+class can be opened later without breaking anyone, but closing one is a breaking change.
+
+What is accessible but is not public API has `@internal` and one line that says who uses it,
+on the class or on the method. It can change in any version. In a base class, the public
+methods that only the framework calls, such as `Controller::setRequest()`, are also `final`.
+
+`tests/Unit/Atria/Architecture/FinalClassesTest.php` fails when a concrete class of the
+namespaces it lists is not `final`.
+
 ## Dependency Direction
 
 The runtime is assembled from the outside in:

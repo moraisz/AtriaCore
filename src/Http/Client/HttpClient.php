@@ -131,6 +131,9 @@ final class HttpClient implements Resettable
         }
     }
 
+    /**
+     * @internal Called by Container::flushRequestScope() after every request.
+     */
     public function reset(): void
     {
         $this->driver?->reset();

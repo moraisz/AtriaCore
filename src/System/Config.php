@@ -43,18 +43,21 @@ use Atria\Modules\View\ViewConfig;
 use Atria\Modules\View\ViewManager;
 use Atria\System\Contracts\WorkerRuntime;
 
-class Config
+/**
+ * @internal Used by App to configure the container and the router.
+ */
+final class Config
 {
-    private string $configPath;
-    private string $containerConfigPath;
-    private string $databaseConfigPath;
-    private string $frankenConfigPath;
-    private string $mercureConfigPath;
-    private string $routesConfigPath;
-    private string $authConfigPath;
-    private string $viewConfigPath;
-    private string $viteConfigPath;
-    private string $commandsConfigPath;
+    private readonly string $configPath;
+    private readonly string $containerConfigPath;
+    private readonly string $databaseConfigPath;
+    private readonly string $frankenConfigPath;
+    private readonly string $mercureConfigPath;
+    private readonly string $routesConfigPath;
+    private readonly string $authConfigPath;
+    private readonly string $viewConfigPath;
+    private readonly string $viteConfigPath;
+    private readonly string $commandsConfigPath;
     /** Null without config/auth.php */
     private ?AuthConfig $authConfig = null;
     /** @var array<string, mixed> */
