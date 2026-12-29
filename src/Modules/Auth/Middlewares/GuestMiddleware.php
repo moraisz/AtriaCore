@@ -19,8 +19,6 @@ final class GuestMiddleware extends Middleware
             return $response->redirect($this->authManager->redirectAuthenticatedTo());
         }
 
-        $this->authManager->clearInvalidCookie($request, $response);
-
         return $next($request, $response);
     }
 }

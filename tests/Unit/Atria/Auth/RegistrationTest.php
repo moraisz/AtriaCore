@@ -89,6 +89,7 @@ test('a name that does not fit the column is refused', function (string $name, ?
     '100 accented letters' => [str_repeat('é', 100), null],
     '101 characters' => [str_repeat('a', 101), 'The name must be valid text of at most 100 characters.'],
     'invalid UTF-8' => ["Ana\xFF", 'The name must be valid text of at most 100 characters.'],
+    'null byte' => ["Ana\0", 'The name must be valid text of at most 100 characters.'],
 ]);
 
 test('an email that already has an account is refused and the account stays as it was', function () {

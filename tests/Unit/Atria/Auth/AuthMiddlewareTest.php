@@ -65,7 +65,7 @@ test('without a login, other clients receive 401 in JSON', function (array $serv
     'no Accept header' => [[]],
 ]);
 
-test('a cookie that is no longer valid is cleared', function () {
+test('a late response to an old token leaves the cookie, which may be of a newer login', function () {
     $result = new AuthMiddleware(new AuthFixture()->manager)->handle(
         AuthFixture::request(['login_token' => 'revoked']),
         new Response(),
@@ -73,8 +73,7 @@ test('a cookie that is no longer valid is cleared', function () {
     );
 
     expect($result->getStatusCode())->toBe(401)
-        ->and($result->getCookies())->toHaveCount(1)
-        ->and($result->getCookies()[0])->toStartWith('login_token=;');
+        ->and($result->getCookies())->toBe([]);
 });
 
 test('an authentication exception of the controller does not end the login', function () {

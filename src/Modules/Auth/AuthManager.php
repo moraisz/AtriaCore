@@ -24,6 +24,8 @@ use Atria\Modules\Auth\Exceptions\TooManyAttemptsException;
  */
 final class AuthManager
 {
+    use AuthTables;
+
     private const int USER_AGENT_LENGTH = 255;
     private const int EMAIL_LENGTH = 100;
     private const int NAME_LENGTH = 100;
@@ -35,11 +37,12 @@ final class AuthManager
      * @param (Closure(): int)|null $clock Current Unix time; time() by default.
      */
     public function __construct(
-        private Closure $queryBuilderResolver,
+        Closure $queryBuilderResolver,
         private AuthConfig $config,
         private PasswordHasher $passwordHasher = new PasswordHasher(),
         private ?Closure $clock = null,
     ) {
+        $this->queryBuilderResolver = $queryBuilderResolver;
         $this->attemptLimiter = new AttemptLimiter($queryBuilderResolver, $config);
     }
 
@@ -56,16 +59,12 @@ final class AuthManager
         #[\SensitiveParameter]
         string $password,
     ): AuthenticatedPrincipal {
-        $row = $this->queryBuilder()
-            ->select(['id', 'name', 'email', 'password_hash'])
-            ->from('users')
-            ->where('email', '=', $email)
-            ->first();
-
+        // Databases refuse a query with invalid UTF-8 or a null byte, and no account has them
+        $row = $this->isText($email) ? $this->findByEmail($email) : null;
         $storedHash = is_string($row['password_hash'] ?? null) ? $row['password_hash'] : '';
 
         // Without a user the password is checked all the same, so the response
-        // time does not tell whether the email has an account
+        // time does not tell whether the email has an account.
         // The stored email counts for the limits, because the collation of the database
         // may match other spellings, and each one would have a limit of its own
         $valid = $this->checkPassword(
@@ -82,13 +81,15 @@ final class AuthManager
 
         $newHash = $this->passwordHasher->needsRehash($storedHash) ? $this->passwordHasher->hash($password) : null;
 
-        $this->withCurrentPassword(
+        [$token, $expiresAt] = $this->withCurrentPassword(
             $user->id,
             $password,
             $storedHash,
             $newHash,
-            fn() => $this->login($user, $request, $response),
+            fn(): array => $this->createLogin($user, $request),
         );
+        // Only after the commit, or a failure would replace a good cookie by a useless one
+        $this->setCookie($response, $token, $expiresAt);
 
         return $user;
     }
@@ -104,8 +105,8 @@ final class AuthManager
         #[\SensitiveParameter]
         string $password,
     ): AuthenticatedPrincipal {
-        // With /u, "." is a whole character and invalid UTF-8 does not match
-        if (preg_match('/^.{0,' . self::NAME_LENGTH . '}$/Dsu', $name) !== 1) {
+        // With /u, "." is a whole character
+        if (!$this->isText($name) || preg_match('/^.{0,' . self::NAME_LENGTH . '}$/Dsu', $name) !== 1) {
             throw new HttpException('The name must be valid text of at most ' . self::NAME_LENGTH . ' characters.', 422);
         }
 
@@ -141,24 +142,7 @@ final class AuthManager
      */
     public function login(AuthenticatedPrincipal $user, Request $request, Response $response): void
     {
-        $now = $this->now();
-        $expiresAt = $now + $this->config->loginMaxSeconds;
-        $token = bin2hex(random_bytes(32));
-
-        $this->deleteExpiredLogins($user->id, $now);
-
-        $this->queryBuilder()
-            ->insertInto('logins', ['user_id', 'token_hash', 'user_agent', 'last_used_at', 'expires_at', 'created_at'])
-            ->values([
-                $user->id,
-                $this->hashToken($token),
-                $this->userAgent($request),
-                $this->databaseTimestamp($now),
-                $this->databaseTimestamp($expiresAt),
-                $this->databaseTimestamp($now),
-            ])
-            ->execute();
-
+        [$token, $expiresAt] = $this->createLogin($user, $request);
         $this->setCookie($response, $token, $expiresAt);
     }
 
@@ -270,17 +254,6 @@ final class AuthManager
         $this->deleteLogins($this->selectLogins()->where('user_id', '=', $userId));
     }
 
-    /**
-     * Makes the browser drop the cookie of a login that authenticate() refused, so
-     * its next requests do not cost a query.
-     */
-    public function clearInvalidCookie(Request $request, Response $response): void
-    {
-        if ($request->getCookie($this->config->loginCookie) !== null) {
-            $this->clearCookie($response);
-        }
-    }
-
     public function redirectGuestTo(): string
     {
         return $this->config->redirectGuestTo;
@@ -289,6 +262,32 @@ final class AuthManager
     public function redirectAuthenticatedTo(): string
     {
         return $this->config->redirectAuthenticatedTo;
+    }
+
+    /**
+     * @return array{string, int} The token of the login and when it expires.
+     */
+    private function createLogin(AuthenticatedPrincipal $user, Request $request): array
+    {
+        $now = $this->now();
+        $expiresAt = $now + $this->config->loginMaxSeconds;
+        $token = bin2hex(random_bytes(32));
+
+        $this->deleteExpiredLogins($user->id, $now);
+
+        $this->queryBuilder()
+            ->insertInto('logins', ['user_id', 'token_hash', 'user_agent', 'last_used_at', 'expires_at', 'created_at'])
+            ->values([
+                $user->id,
+                $this->hashToken($token),
+                $this->userAgent($request),
+                $this->databaseTimestamp($now),
+                $this->databaseTimestamp($expiresAt),
+                $this->databaseTimestamp($now),
+            ])
+            ->execute();
+
+        return [$token, $expiresAt];
     }
 
     /**
@@ -309,7 +308,7 @@ final class AuthManager
             $email,
             $request->getClientIp(),
             $this->now(),
-            fn(): bool => $this->passwordHasher->verify($password, $storedHash),
+            fn(): bool => $this->passwordHasher->verifyAtFullCost($password, $storedHash),
         );
     }
 
@@ -318,7 +317,9 @@ final class AuthManager
      * the password that was checked is still the one of the user. Without this, someone
      * entering with the old password during a change could keep a login after it.
      *
-     * @param Closure(): void $callback
+     * @template T
+     * @param Closure(): T $callback
+     * @return T
      * @throws InvalidCredentialsException When the password changed after the check.
      */
     private function withCurrentPassword(
@@ -328,8 +329,8 @@ final class AuthManager
         string $checkedHash,
         ?string $newHash,
         Closure $callback,
-    ): void {
-        $this->queryBuilder()->transaction(function () use ($userId, $password, $checkedHash, $newHash, $callback): void {
+    ): mixed {
+        return $this->queryBuilder()->transaction(function () use ($userId, $password, $checkedHash, $newHash, $callback): mixed {
             // Changes nothing, but locks the row in every database: from here on, changes and
             // entries of this user wait for each other, and the hash read next is the latest
             $this->queryBuilder()->update('users')->set(['id' => $userId])->where('id', '=', $userId)->execute();
@@ -348,8 +349,24 @@ final class AuthManager
                     ->execute();
             }
 
-            $callback();
+            return $callback();
         });
+    }
+
+    /** Whether every database accepts it as text: valid UTF-8 without null bytes. */
+    private function isText(string $value): bool
+    {
+        return preg_match('//u', $value) === 1 && !str_contains($value, "\0");
+    }
+
+    /** @return array<string, mixed>|null */
+    private function findByEmail(string $email): ?array
+    {
+        return $this->queryBuilder()
+            ->select(['id', 'name', 'email', 'password_hash'])
+            ->from('users')
+            ->where('email', '=', $email)
+            ->first();
     }
 
     /** The hash of the user's password, or '' without one, which no password matches. */
@@ -370,11 +387,6 @@ final class AuthManager
     private function requireUser(Request $request): AuthenticatedPrincipal
     {
         return $this->authenticate($request) ?? throw new AuthenticationException('Unauthenticated.');
-    }
-
-    private function queryBuilder(): QueryBuilder
-    {
-        return ($this->queryBuilderResolver)();
     }
 
     private function now(): int
@@ -409,14 +421,9 @@ final class AuthManager
         return $this->queryBuilder()->select(['id'])->from('logins');
     }
 
-    /**
-     * Deletes by id, because deletes by different indexes, in parallel, can deadlock.
-     */
     private function deleteLogins(QueryBuilder $logins): void
     {
-        foreach ($logins->execute() as $login) {
-            $this->queryBuilder()->deleteFrom('logins')->where('id', '=', $login['id'])->execute();
-        }
+        $this->deleteById('logins', $logins->execute());
     }
 
     /**
@@ -494,10 +501,5 @@ final class AuthManager
         }
 
         return new AuthenticatedPrincipal((int) $userId, $email, is_string($name) ? $name : null);
-    }
-
-    private function databaseTimestamp(int $unixTimestamp): string
-    {
-        return gmdate('Y-m-d H:i:s', $unixTimestamp);
     }
 }

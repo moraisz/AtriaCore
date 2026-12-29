@@ -18,6 +18,11 @@ final class SlowHasher extends PasswordHasher
         return password_hash($password, PASSWORD_BCRYPT, ['cost' => 4]);
     }
 
+    public function verifyAtFullCost(string $password, string $hash): bool
+    {
+        return $this->verify($password, $hash);
+    }
+
     public function verify(string $password, string $hash): bool
     {
         $valid = parent::verify($password, $hash);

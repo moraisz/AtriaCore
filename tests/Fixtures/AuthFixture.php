@@ -40,7 +40,7 @@ final class AuthFixture
             new Migrator(
                 $queryBuilder(),
                 new Schema($connection, new SqliteSchemaGrammar()),
-                dirname(__DIR__) . '/src/Modules/Auth/Migrations',
+                dirname(__DIR__, 2) . '/src/Modules/Auth/Migrations',
             )->run();
         }
 

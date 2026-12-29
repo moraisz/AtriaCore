@@ -32,7 +32,7 @@ test('an authenticated user is redirected away from the guest route', function (
         ->and($result->getCookies())->toBe([]);
 });
 
-test('a cookie that is no longer valid is cleared and the guest route opens', function () {
+test('the guest route opens with a cookie that is no longer valid, and leaves it', function () {
     $result = new GuestMiddleware(new AuthFixture()->manager)->handle(
         AuthFixture::request(['login_token' => 'revoked']),
         new Response(),
@@ -40,6 +40,5 @@ test('a cookie that is no longer valid is cleared and the guest route opens', fu
     );
 
     expect($result->getContent())->toBe('guest')
-        ->and($result->getCookies())->toHaveCount(1)
-        ->and($result->getCookies()[0])->toStartWith('login_token=;');
+        ->and($result->getCookies())->toBe([]);
 });

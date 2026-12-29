@@ -12,11 +12,12 @@ use Atria\Modules\Auth\Exceptions\TooManyAttemptsException;
  * Limits the password checks per email + IP and per IP. Never per email alone, because
  * anyone could then lock the account of someone else.
  *
- * The `login_attempts` table has a row per attempt and key. Rows are only deleted by
- * id: deletes by different indexes, in parallel, can deadlock.
+ * The `login_attempts` table has a row per attempt and key.
  */
 final class AttemptLimiter
 {
+    use AuthTables;
+
     /** More than the two rows an attempt adds, so the expired ones always run out. */
     private const int EXPIRED_PER_ATTEMPT = 10;
 
@@ -24,9 +25,11 @@ final class AttemptLimiter
      * @param Closure(): QueryBuilder $queryBuilderResolver
      */
     public function __construct(
-        private Closure $queryBuilderResolver,
+        Closure $queryBuilderResolver,
         private AuthConfig $config,
-    ) {}
+    ) {
+        $this->queryBuilderResolver = $queryBuilderResolver;
+    }
 
     /**
      * Runs the check unless the email + IP or the IP reached its limit. The attempt is
@@ -55,7 +58,7 @@ final class AttemptLimiter
 
         if ($retryAfter > 0) {
             // Refused attempts do not count, or insisting would never let anyone in
-            $this->delete($attempts);
+            $this->deleteById('login_attempts', $attempts);
 
             throw new TooManyAttemptsException($retryAfter);
         }
@@ -64,7 +67,7 @@ final class AttemptLimiter
             return false;
         }
 
-        $this->delete([
+        $this->deleteById('login_attempts', [
             $attempts[1],
             ...$this->queryBuilder()->select(['id'])->from('login_attempts')->where('key_hash', '=', $emailKey)->execute(),
         ]);
@@ -126,7 +129,8 @@ final class AttemptLimiter
 
     private function deleteExpired(int $now): void
     {
-        $this->delete(
+        $this->deleteById(
+            'login_attempts',
             $this->queryBuilder()
                 ->select(['id'])
                 ->from('login_attempts')
@@ -135,28 +139,5 @@ final class AttemptLimiter
                 ->limit(self::EXPIRED_PER_ATTEMPT)
                 ->execute(),
         );
-    }
-
-    /**
-     * @param array<int, array<string, mixed>> $rows
-     */
-    private function delete(array $rows): void
-    {
-        foreach ($rows as $row) {
-            // MySQL reads an inserted row back, and a parallel success may have deleted it
-            if (isset($row['id'])) {
-                $this->queryBuilder()->deleteFrom('login_attempts')->where('id', '=', $row['id'])->execute();
-            }
-        }
-    }
-
-    private function queryBuilder(): QueryBuilder
-    {
-        return ($this->queryBuilderResolver)();
-    }
-
-    private function databaseTimestamp(int $unixTimestamp): string
-    {
-        return gmdate('Y-m-d H:i:s', $unixTimestamp);
     }
 }

@@ -18,8 +18,8 @@ final class AuthMiddleware extends Middleware
         $user = $this->authManager->authenticate($request);
 
         if ($user === null) {
-            $this->authManager->clearInvalidCookie($request, $response);
-
+            // The cookie stays: this may be a late response to an old token, and clearing it
+            // would end a login made in the meantime
             return $request->acceptsHtml()
                 ? $response->redirect($this->authManager->redirectGuestTo())
                 : $response->json(['error' => 'Unauthenticated.'], 401);

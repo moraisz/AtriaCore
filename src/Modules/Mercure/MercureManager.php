@@ -12,6 +12,11 @@ final class MercureManager
         private readonly MercureConfig $config,
     ) {}
 
+    public function isEnabled(): bool
+    {
+        return $this->config->enabled;
+    }
+
     public function hubUrl(): string
     {
         return $this->config->requireHubUrl();

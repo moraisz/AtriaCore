@@ -45,8 +45,8 @@ abstract class SqlQueryBuilder implements QueryBuilder
     /** @var array<int, string> Valid comparison operators accepted by where(). Override in a subclass to extend/restrict. */
     protected const VALID_OPERATORS = ['=', '!=', '<', '>', '<=', '>=', 'LIKE', 'IN', 'NOT IN'];
 
-    /** @var array<int, string> Valid operators accepted by join() and leftJoin(). Override in a subclass to extend/restrict. */
-    protected const VALID_JOIN_OPERATORS = ['=', '!=', '<>', '<', '>', '<=', '>='];
+    /** @var array<int, string> Valid operators accepted by join() and leftJoin(). */
+    private const VALID_JOIN_OPERATORS = ['=', '!=', '<>', '<', '>', '<=', '>='];
 
     public function __construct(DatabaseConnection $dbConnection)
     {
@@ -158,7 +158,7 @@ abstract class SqlQueryBuilder implements QueryBuilder
 
     private function assertJoinOperator(string $operator): void
     {
-        if (!in_array($operator, static::VALID_JOIN_OPERATORS, true)) {
+        if (!in_array($operator, self::VALID_JOIN_OPERATORS, true)) {
             throw new \InvalidArgumentException("Invalid join operator: {$operator}");
         }
     }
