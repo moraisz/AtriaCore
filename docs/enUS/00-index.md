@@ -7,6 +7,7 @@ how to contribute changes safely.
 | --- | --- |
 | [01. Architecture](01-architecture.md) | Package boundaries, source layout, dependencies, and extension points. |
 | [02. Runtime Lifecycle](02-runtime-lifecycle.md) | Application bootstrap, request handling, container lifetimes, and worker mode. |
+| [03. Decisions](03-decisions.md) | What was decided in the Core, why, and what was rejected. |
 | [04. Contributing](04-contributing.md) | Local setup, testing, quality checks, and contribution expectations. |
 
 ## Modules

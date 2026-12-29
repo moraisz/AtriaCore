@@ -28,6 +28,10 @@ use RuntimeException;
  * Connections and DNS results are reused across requests of the worker.
  * Only http and https URLs are accepted, including on redirects.
  *
+ * The body comes from `json`, `form` or `body`, the first of them that is present. The timeouts
+ * are in seconds: 30 for the whole request and 10 to connect, unless given. Redirects are
+ * followed only with `follow_redirects`, up to 5.
+ *
  * @phpstan-type Options array{
  *     headers?: array<string, string>,
  *     query?: array<string, mixed>,
@@ -47,6 +51,12 @@ final class HttpClient implements Resettable
 
     private ?CurlDriver $driver = null;
 
+    /**
+     * Opens no connection: that happens in the first request.
+     *
+     * @param EventLoop|null $loop Null uses the loop of the thread.
+     * @throws RuntimeException When the curl extension is not loaded.
+     */
     public function __construct(private readonly ?EventLoop $loop = null)
     {
         if (!extension_loaded('curl')) {
@@ -55,7 +65,10 @@ final class HttpClient implements Resettable
     }
 
     /**
+     * Sends a GET request, by the rules of request().
+     *
      * @param Options $options
+     * @throws HttpClientException When no response arrives.
      */
     public function get(string $url, array $options = []): HttpResponse
     {
@@ -63,7 +76,10 @@ final class HttpClient implements Resettable
     }
 
     /**
+     * Sends a POST request, by the rules of request().
+     *
      * @param Options $options
+     * @throws HttpClientException When no response arrives.
      */
     public function post(string $url, array $options = []): HttpResponse
     {
@@ -71,7 +87,10 @@ final class HttpClient implements Resettable
     }
 
     /**
+     * Sends a PUT request, by the rules of request().
+     *
      * @param Options $options
+     * @throws HttpClientException When no response arrives.
      */
     public function put(string $url, array $options = []): HttpResponse
     {
@@ -79,7 +98,10 @@ final class HttpClient implements Resettable
     }
 
     /**
+     * Sends a PATCH request, by the rules of request().
+     *
      * @param Options $options
+     * @throws HttpClientException When no response arrives.
      */
     public function patch(string $url, array $options = []): HttpResponse
     {
@@ -87,7 +109,10 @@ final class HttpClient implements Resettable
     }
 
     /**
+     * Sends a DELETE request, by the rules of request().
+     *
      * @param Options $options
+     * @throws HttpClientException When no response arrives.
      */
     public function delete(string $url, array $options = []): HttpResponse
     {
@@ -95,7 +120,14 @@ final class HttpClient implements Resettable
     }
 
     /**
+     * Sends a request with any method and waits for the whole response. A 4xx or 5xx status is a
+     * response like the others, not an exception.
+     *
      * @param Options $options
+     * @throws HttpClientException When no response arrives: DNS, connection, TLS or timeout
+     *                             failure, or more redirects than allowed.
+     * @throws InvalidArgumentException When a header contains a line break.
+     * @throws \JsonException When the `json` option cannot be encoded.
      */
     public function request(string $method, string $url, array $options = []): HttpResponse
     {
