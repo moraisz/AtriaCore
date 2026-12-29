@@ -32,6 +32,13 @@ final class Suspension
         private readonly ?Fiber $fiber,
     ) {}
 
+    /**
+     * Waits for resume() or throw(), and returns the value or throws the exception it was
+     * given. Returns right away when one of them was already called.
+     *
+     * @throws LogicException When called twice, or when the loop has nothing left to run
+     *                        before the value arrives.
+     */
     public function suspend(): mixed
     {
         if ($this->suspended) {
@@ -59,11 +66,21 @@ final class Suspension
         return $this->value;
     }
 
+    /**
+     * Delivers the value that suspend() returns. A suspended Fiber continues on the next tick.
+     *
+     * @throws LogicException When the Suspension already has a value or an exception.
+     */
     public function resume(mixed $value = null): void
     {
         $this->settle($value, null);
     }
 
+    /**
+     * Delivers the exception that suspend() throws. A suspended Fiber continues on the next tick.
+     *
+     * @throws LogicException When the Suspension already has a value or an exception.
+     */
     public function throw(Throwable $error): void
     {
         $this->settle(null, $error);

@@ -7,6 +7,8 @@ namespace Atria\System;
 use Atria\System\Contracts\WorkerRuntime;
 
 /**
+ * Talks to FrankenPHP through the functions that it adds to PHP.
+ *
  * @internal The WorkerRuntime that App uses by default.
  */
 final class FrankenPhpWorkerRuntime implements WorkerRuntime

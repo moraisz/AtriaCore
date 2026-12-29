@@ -9,6 +9,12 @@ use ReflectionClass;
 use ReflectionException;
 use Exception;
 
+/**
+ * Dependency injection container. Creates services from what was registered and, for a class
+ * that was not, from the types of its constructor parameters.
+ *
+ * In worker mode the container outlives the request, and so do its singletons.
+ */
 final class Container
 {
     /**
@@ -33,11 +39,10 @@ final class Container
     private array $scopedInstances = [];
 
     /**
-     * Bind an interface to a concrete implementation
+     * Registers a service that is created again every time it is resolved.
      *
-     * @param string $abstract
-     * @param callable|string|null $concrete
-     * @return void
+     * @param callable|string|null $concrete A class name, a factory that receives the container,
+     *                                       or null to create $abstract itself.
      */
     public function bind(string $abstract, callable|string|null $concrete = null): void
     {
@@ -51,11 +56,11 @@ final class Container
     }
 
     /**
-     * Bind a singleton instance
+     * Registers a service that is created once and shared. In worker mode it is kept across
+     * requests, so it must not hold state of a request unless it implements Resettable.
      *
-     * @param string $abstract
-     * @param callable|string|null $concrete
-     * @return void
+     * @param callable|string|null $concrete A class name, a factory that receives the container,
+     *                                       or null to create $abstract itself.
      */
     public function singleton(string $abstract, callable|string|null $concrete = null): void
     {
@@ -69,10 +74,10 @@ final class Container
     }
 
     /**
-     * Bind a service that is shared only for the current request.
+     * Registers a service that is shared only within the current request.
      *
-     * @param string $abstract
-     * @param callable|string|null $concrete
+     * @param callable|string|null $concrete A class name, a factory that receives the container,
+     *                                       or null to create $abstract itself.
      */
     public function scoped(string $abstract, callable|string|null $concrete = null): void
     {
@@ -87,12 +92,11 @@ final class Container
     }
 
     /**
-     * Resolve a class from the container
+     * Returns the service, creating it when there is no shared instance. A class that was not
+     * registered is created from the types of its constructor parameters.
      *
-     * @param string $abstract
-     * @return mixed
-     * @throws ReflectionException
-     * @throws Exception
+     * @throws ReflectionException When the class does not exist.
+     * @throws Exception When the class is not instantiable or a parameter has no single named type.
      */
     public function make(string $abstract): mixed
     {
@@ -161,21 +165,21 @@ final class Container
         $this->scopedInstances = [];
     }
 
+    /**
+     * Whether the service was registered. A class that make() would create without a
+     * registration gives false.
+     */
     public function has(string $abstract): bool
     {
         return array_key_exists($abstract, $this->bindings) || array_key_exists($abstract, $this->instances);
     }
 
     /**
-     * Build a concrete class instance with dependency injection
+     * Creates the class, resolving each constructor parameter from the container by its type.
      *
-     * @param string $concrete
-     * @return object
-     * @throws ReflectionException
-     * @throws Exception
-     */
-    /**
      * @param class-string $concrete
+     * @throws ReflectionException When the class does not exist.
+     * @throws Exception When the class is not instantiable or a parameter has no single named type.
      */
     private function build(string $concrete): object
     {

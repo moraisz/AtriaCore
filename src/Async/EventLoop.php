@@ -46,6 +46,7 @@ final class EventLoop implements Resettable
     private int $nextId = 0;
     private bool $ticking = false;
 
+    /** Creates an idle loop. Outside tests, use instance(), so the whole thread shares one loop. */
     public function __construct()
     {
         $this->timerQueue = new SplPriorityQueue();
@@ -216,6 +217,7 @@ final class EventLoop implements Resettable
         return $future;
     }
 
+    /** Whether a callback, timer or stream watcher is still registered. */
     public function hasPendingWork(): bool
     {
         return $this->deferred !== []
