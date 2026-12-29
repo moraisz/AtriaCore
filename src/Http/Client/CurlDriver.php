@@ -14,7 +14,7 @@ use CurlShareHandle;
  * Runs curl transfers on one multi handle per worker.
  *
  * The multi handle keeps connections (keep-alive, TLS sessions) and, through
- * the share handle, DNS results across requests. Outside Async::run() tasks a
+ * the share handle, DNS results across requests. Outside Task::run() tasks a
  * transfer blocks on curl_multi_select(); inside a task it suspends, and a
  * 1 ms timer drives every pending transfer, resuming tasks as they finish.
  *

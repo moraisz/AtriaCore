@@ -17,7 +17,7 @@ use Atria\Http\EarlyHints;
 use Atria\Http\HttpExceptionHandler;
 use Atria\Http\Router;
 use Atria\Http\Session;
-use Atria\Cli\Command;
+use Atria\Cli\AbstractClasses\Command;
 use Atria\Cli\Commands\KeyGenerateCommand;
 use Atria\Cli\Commands\ListCommand;
 use Atria\Cli\Commands\MigrateFreshCommand;
@@ -184,7 +184,7 @@ class Config
     /**
      * Registers the thread's event loop and resolves it right away, so
      * flushRequestScope() resets it after every request, even when only
-     * Async::run() or Async::concurrently() used it.
+     * Task::run() or Task::concurrently() used it.
      */
     private function configureEventLoop(Container $container): void
     {

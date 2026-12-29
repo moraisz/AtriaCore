@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Atria\Database\AbstractClasses;
+namespace Atria\Database\Connections;
 
 use Atria\Async\EventLoop;
 use Atria\Async\Suspension;
@@ -20,8 +20,8 @@ use WeakMap;
 /**
  * Database connection backed by a per-worker pool of ConnectionLinks.
  *
- * Outside Async::run() it behaves like one persistent connection. Inside
- * Async::concurrently() tasks, each task borrows its own link, up to `pool_size`, so
+ * Outside Task::run() it behaves like one persistent connection. Inside
+ * Task::concurrently() tasks, each task borrows its own link, up to `pool_size`, so
  * independent queries run at the same time. A transaction pins its link to
  * the task (or main flow) that opened it.
  *

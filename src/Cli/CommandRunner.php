@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Atria\Cli;
 
+use Atria\Cli\AbstractClasses\Command;
 use Atria\System\Container;
 use Atria\Cli\Exceptions\InvalidInputException;
 use Closure;

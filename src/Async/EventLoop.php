@@ -14,9 +14,9 @@ use WeakMap;
 /**
  * Minimal Fiber-aware event loop built on stream_select().
  *
- * There is one loop per PHP thread. Code outside an `Async::run()` Fiber blocks by
+ * There is one loop per PHP thread. Code outside a `Task::run()` Fiber blocks by
  * running the loop until its Suspension resolves, so synchronous callers keep
- * working unchanged; code inside an `Async::run()` Fiber suspends and lets the loop
+ * working unchanged; code inside a `Task::run()` Fiber suspends and lets the loop
  * drive the other Fibers. reset() drops everything left over after a request.
  */
 final class EventLoop implements Resettable
@@ -141,7 +141,7 @@ final class EventLoop implements Resettable
     public function tick(): bool
     {
         if ($this->ticking) {
-            throw new LogicException('Cannot block inside an event loop callback; run the code with Async::run() instead.');
+            throw new LogicException('Cannot block inside an event loop callback; run the code with Task::run() instead.');
         }
 
         if (!$this->hasPendingWork()) {
@@ -162,7 +162,7 @@ final class EventLoop implements Resettable
     }
 
     /**
-     * Whether the caller runs inside an Async::run() task, where waiting suspends
+     * Whether the caller runs inside a Task::run() task, where waiting suspends
      * the task instead of blocking the thread.
      */
     public function inAsyncTask(): bool

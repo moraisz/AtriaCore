@@ -13,7 +13,7 @@ use PgSql\Result as PgResult;
 
 /**
  * One ext-pgsql connection driven without blocking the thread: connecting and
- * waiting for results suspend the current Async::run() task on the event loop.
+ * waiting for results suspend the current Task::run() task on the event loop.
  *
  * @internal Managed by PgSqlConnection.
  */

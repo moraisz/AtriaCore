@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Atria\Cli\Commands;
 
 use Atria\Database\Migrator;
-use Atria\Cli\Command;
+use Atria\Cli\AbstractClasses\Command;
 use Atria\Cli\Output;
 use Closure;
 

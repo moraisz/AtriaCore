@@ -11,7 +11,7 @@ use Throwable;
 /**
  * Waits for a single value in the current execution context.
  *
- * Inside an Async::run() Fiber, suspend() suspends the Fiber until resume() or
+ * Inside a Task::run() Fiber, suspend() suspends the Fiber until resume() or
  * throw() schedules it back. Anywhere else it runs the event loop until the
  * value arrives, which makes the caller block like synchronous code.
  */

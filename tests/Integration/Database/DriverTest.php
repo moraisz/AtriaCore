@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Atria\Async\Async;
+use Atria\Async\Task;
 use Atria\Database\AbstractClasses\Model;
 use Atria\Database\Contracts\DatabaseConnection;
 use Atria\Database\Contracts\QueryBuilder;
@@ -396,7 +396,7 @@ test('of two registrations with the same email at the same time, one works and t
     };
 
     // On PostgreSQL and MySQL each task has its own connection
-    $statuses = Async::concurrently($register, $register);
+    $statuses = Task::concurrently($register, $register);
     sort($statuses);
 
     expect($statuses)->toBe([200, 422])
@@ -427,7 +427,7 @@ test('the error of a registration the database refuses has no value of the row',
     };
 
     // MySQL has another query path inside a task
-    foreach ([$register(), Async::run($register)->await()] as $error) {
+    foreach ([$register(), Task::run($register)->await()] as $error) {
         expect($error?->isUniqueViolation())->toBeFalse()
             ->and($error?->getMessage())->toContain('document');
 

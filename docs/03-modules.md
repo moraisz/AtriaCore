@@ -59,12 +59,12 @@ connection, TLS, timeout) raise `Atria\Http\Client\Exceptions\HttpClientExceptio
 whose code is the curl error. Only `http` and `https` URLs are accepted, on redirects
 too, and header values containing line breaks are rejected.
 
-Outside `Async::run()` tasks a request blocks like any synchronous call. Inside
-`Async::concurrently()` requests overlap, so independent calls take as long as the
+Outside `Task::run()` tasks a request blocks like any synchronous call. Inside
+`Task::concurrently()` requests overlap, so independent calls take as long as the
 slowest one:
 
 ```php
-[$user, $repos] = Async::concurrently(
+[$user, $repos] = Task::concurrently(
     fn() => $http->get("https://api.example.com/users/{$id}")->json(),
     fn() => $http->get("https://api.example.com/users/{$id}/repos")->json(),
 );
@@ -154,15 +154,15 @@ precision. Queries always use `?` placeholders.
 
 ### Concurrent queries
 
-PostgreSQL and MySQL connections extend `PooledConnection`. Outside `Async::concurrently()` they
-behave like one persistent connection. Inside `Async::concurrently()` each task borrows its own
+PostgreSQL and MySQL connections extend `PooledConnection`. Outside `Task::concurrently()` they
+behave like one persistent connection. Inside `Task::concurrently()` each task borrows its own
 connection from a per-worker pool of up to `pool_size` connections (default 4), opened on
 demand and kept across requests, so independent queries run at the same time:
 
 ```php
-use Atria\Async\Async;
+use Atria\Async\Task;
 
-[$orders, $stats] = Async::concurrently(
+[$orders, $stats] = Task::concurrently(
     fn() => Order::forUser($id),
     fn() => Stats::forUser($id),
 );
@@ -188,13 +188,13 @@ Size the database for the worst case: `worker threads x pool_size` connections.
   request repeats it the common way and the connection stops preparing it until it is
   opened again. There is nothing to configure; the PostgreSQL log shows an error the first
   time on each connection.
-- MySQL (`ext-mysqli`) uses native prepared statements outside `Async::run()` tasks. Inside a
+- MySQL (`ext-mysqli`) uses native prepared statements outside `Task::run()` tasks. Inside a
   task, mysqli only supports plain-text asynchronous queries, so values are escaped into
   the SQL with `real_escape_string()` on the connection charset, and a 1 ms timer polls
   the pending connections with `mysqli::poll()`. Connecting is blocking in mysqli; the
   pool keeps connections open across requests to pay that cost once.
 - SQLite (`ext-sqlite3`) works on a local file without an asynchronous API: tasks inside
-  `Async::concurrently()` run their queries one after another. Writes with `RETURNING` run inside
+  `Task::concurrently()` run their queries one after another. Writes with `RETURNING` run inside
   a savepoint, because ext-sqlite3 would otherwise apply them twice. Only one connection
   writes at a time: the others wait up to 5 seconds, and then fail with a `QueryException`.
 
@@ -497,6 +497,8 @@ docker compose exec app ./atria tls:trust
 Applications add commands by listing their classes in `config/commands.php`:
 
 ```php
+use Atria\Cli\AbstractClasses\Command;
+
 final class ReportCommand extends Command
 {
     public function __construct(private readonly Mailer $mailer) {}   // resolved by the container

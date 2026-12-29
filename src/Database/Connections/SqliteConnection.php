@@ -18,7 +18,7 @@ use SQLite3Stmt;
  *
  * `database` is a file path or `:memory:`; foreign keys are enforced. SQLite
  * works on a local file and has no asynchronous API, so queries inside
- * Async::concurrently() run one after another. Between requests, reset() rolls back
+ * Task::concurrently() run one after another. Between requests, reset() rolls back
  * a leaked transaction and recycles the connection once `max_lifetime`
  * (seconds, 0 = never) expires.
  */

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Atria\Database\AbstractClasses;
+namespace Atria\Database\QueryBuilders;
 
 use Atria\Database\Contracts\QueryBuilder;
 use Atria\Database\Contracts\DatabaseConnection;

@@ -292,9 +292,9 @@ connections, so size `FRANKENPHP_WORKERS` against the database's `max_connection
 Inside one request, independent I/O can overlap with `Atria\Async`:
 
 ```php
-use Atria\Async\Async;
+use Atria\Async\Task;
 
-[$user, $orders] = Async::concurrently(
+[$user, $orders] = Task::concurrently(
     fn() => User::findById($id),
     fn() => Order::forUser($id),
 );
@@ -303,9 +303,9 @@ use Atria\Async\Async;
 `Atria\Async\EventLoop` is a small loop of Fibers over `stream_select()`, with no
 external dependency. There is one loop per PHP thread, registered in the container as a
 `Resettable` singleton: after every request, including failed ones, pending callbacks,
-timers, stream watchers and suspended tasks are dropped. Code outside `Async::run()` blocks
+timers, stream watchers and suspended tasks are dropped. Code outside `Task::run()` blocks
 while waiting, exactly like synchronous code, so the loop is invisible until a request
-opts into `Async::concurrently()` or `Async::run()`. Only non-blocking I/O overlaps: the PostgreSQL
+opts into `Task::concurrently()` or `Task::run()`. Only non-blocking I/O overlaps: the PostgreSQL
 and MySQL drivers suspend while waiting for the server, while SQLite runs the tasks one
 after another.
 

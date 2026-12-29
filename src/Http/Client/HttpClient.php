@@ -14,12 +14,12 @@ use RuntimeException;
 /**
  * HTTP client on ext-curl.
  *
- * Outside Async::run() tasks a request blocks like any synchronous call.
- * Inside Async::concurrently() tasks requests overlap, so independent calls
+ * Outside Task::run() tasks a request blocks like any synchronous call.
+ * Inside Task::concurrently() tasks requests overlap, so independent calls
  * take as long as the slowest one:
  *
  * ```php
- * [$user, $repos] = Async::concurrently(
+ * [$user, $repos] = Task::concurrently(
  *     fn() => $http->get("https://api.example.com/users/{$id}")->json(),
  *     fn() => $http->get("https://api.example.com/users/{$id}/repos")->json(),
  * );
