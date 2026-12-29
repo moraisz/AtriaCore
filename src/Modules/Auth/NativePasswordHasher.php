@@ -8,6 +8,12 @@ use Atria\Modules\Auth\Contracts\PasswordHasher;
 
 /**
  * Hashes with the password functions of PHP and PASSWORD_DEFAULT.
+ *
+ * It accepts every hash that password_verify() does, but a refusal only takes the same time
+ * for bcrypt ones up to the cost of unknownUserHash(). A costlier bcrypt hash or an Argon2 one,
+ * such as those of accounts imported from another system, is refused in its own time, which
+ * tells that the account exists. needsRehash() is true for them, so each one stops doing so at
+ * the next login of its account, which replaces the hash.
  */
 final class NativePasswordHasher implements PasswordHasher
 {
@@ -26,6 +32,7 @@ final class NativePasswordHasher implements PasswordHasher
     /**
      * A refusal costs the same as with unknownUserHash() also when the hash is a cheaper
      * bcrypt one, of an older account. Its time then does not tell that the account exists.
+     * The class describes the hashes for which it does.
      */
     public function verify(#[\SensitiveParameter] string $password, string $hash): bool
     {

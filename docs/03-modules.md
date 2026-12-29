@@ -330,7 +330,10 @@ the wait rounded up.
 
 A wrong password costs the same work for an unknown email and for an account with a bcrypt hash of
 the current cost or a lower one, so the response time does not tell whether the account exists.
-The first entry updates a hash of a lower cost.
+This does not cover bcrypt hashes of a higher cost nor Argon2 ones, which accounts imported from
+another system may have: a wrong password takes a different time with them, which reveals that the
+account exists. The first entry of each account replaces any hash that does not have the current
+algorithm and cost, so this lasts until its next login.
 
 Passwords are hashed by the `Atria\Modules\Auth\Contracts\PasswordHasher` service, which is
 `NativePasswordHasher` (`password_hash()` with `PASSWORD_DEFAULT`) unless the application
@@ -345,7 +348,7 @@ registers its own in `config/container.php`:
 | `PasswordHasher` method | What it must do |
 | --- | --- |
 | `hash($password)` | Return the hash to store, with at most 255 characters. |
-| `verify($password, $hash)` | Tell whether the password matches. A refusal must take the same time with every hash it accepts and with `unknownUserHash()`, or the response time tells whether an email has an account. |
+| `verify($password, $hash)` | Tell whether the password matches. A refusal must take the same time with every hash it accepts and with `unknownUserHash()`, or the response time tells whether an email has an account. The default one has the limit described above. |
 | `needsRehash($hash)` | Tell whether the next entry must replace the hash. |
 | `unknownUserHash()` | Return a hash that no known password matches, checked when the email has no account. It must be ready, not created on demand. |
 
