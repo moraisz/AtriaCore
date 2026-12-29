@@ -68,15 +68,29 @@ longer need to [go back](#going-back-to-1x).
 | Inserting the user in the application | `register($name, $email, $password)`, which does not enter |
 | `logout($refreshToken)` and `clearCookies()` | `logout($request, $response)` |
 | `decodeAccessToken()` and `authenticatedUserFromPayload()` | `authenticate($request)`, which returns `null` without a login |
+| `accessCookieName()` and `refreshCookieName()` | The `loginCookie` property of `AuthConfig` |
 | `refresh()` and a `POST /refresh` route | Nothing: remove the route and the scripts that call it |
 | `InvalidAccessTokenException`, `InvalidRefreshTokenException`, `RefreshTokenExpiredException`, `AuthTokenService` | Removed |
 | `Atria\Modules\Auth\JWT` | `Atria\Modules\Mercure\JWT` |
-| `Config::getAuthConfig()` | The `AuthConfig` service |
+| `Config::getAuthConfig()`, `AuthConfig::isEnabled()` and `usesStandardMigrations()` | The `AuthConfig` service, which exists only with `config/auth.php` |
+
+Constructors changed too. This matters only to code that creates these objects itself, such as
+tests, instead of receiving them from the container:
+
+| Class | Constructor in 2.0 |
+| --- | --- |
+| `AuthManager` | `($queryBuilderResolver, $config, $passwordHasher, $clock)`, without `AuthTokenService`; the last two are optional |
+| `AuthConfig` | Other options, all with a default: use named arguments, or `AuthConfig::fromArray()` |
+| `HttpExceptionHandler` | `(?Session $session = null)`, without `CsrfManager` |
+| `ViewManager` | `($config, ?ViteManager $viteManager = null)`, without `CsrfManager` |
+| `HttpException` and `AuthenticationException` | A new last argument, `array $headers = []` |
 
 Behavior that changed:
 
 - `AuthMiddleware` redirects only clients that accept HTML. The others receive a 401 in JSON, so
   scripts must handle that status.
+- The middlewares no longer clear the cookie of a login that ended. It does no harm, and the next
+  login replaces it.
 - An `AuthenticationException` thrown by a controller no longer ends the login.
 - Password checks are limited, and `attempt()` can throw `TooManyAttemptsException` (429). A form
   returns to its page with the message, like with a wrong password.
@@ -121,12 +135,15 @@ The command needs the `config/auth.php` of step 1. The Core never sees the publi
 that one yourself, because whoever knows it can publish to any topic. Pages opened before the
 change must be reloaded to receive messages again.
 
+Call `$response->clearMercureAuthorization()` where the user leaves, next to `logout()`, which does
+not touch the cookie of Mercure. See [its limits](03-modules.md#mercure).
+
 ## 6. Review queries, errors and sessions
 
 - **Queries.** `orderBy()` accepts only `ASC` and `DESC` as the direction, so `DESC NULLS LAST` is
   refused. `join()` and `leftJoin()` accept only `=`, `!=`, `<>`, `<`, `>`, `<=` and `>=`, so
-  `LIKE`, `IN` and operators of one database are refused. For another join operator, override
-  `VALID_JOIN_OPERATORS` in your own query builder. Column names are still not checked: never take
+  `LIKE`, `IN` and operators of one database are refused. For another condition, use `where()` or
+  write the query with `statement()`. Column names are still not checked: never take
   them from the request.
 - **Errors.** Every 5xx sends a generic message and goes to the log, with its original message. A
   form that ends in a 5xx receives that status instead of returning to its page. For a message
@@ -201,10 +218,11 @@ Run the migrations with the code of 2.0, while no version answers requests:
 2. Stop 1.x on every server.
 3. Back up the database, and check that the backup can be restored. It is the way to
    [go back](#going-back-to-1x), and the next steps delete data.
-4. Look for tables named `refresh_tokens`, `logins` or `login_attempts` that your application uses
-   for something other than the auth of 1.x, and rename them. The migrations delete `refresh_tokens`, whoever created it, and do not change the other
-   two if they exist. A `users` table of your own is in
-   [Users in another table](#users-in-another-table).
+4. Rename the tables named `refresh_tokens`, `logins` or `login_attempts` that your application
+   uses for something other than the auth of 1.x. The migrations recognize their own tables by the
+   columns and stop, before any change, when they find another one. A `refresh_tokens` of 1.x with
+   columns that the application added stops them too: delete it, because its logins are not
+   converted. A `users` table of your own is in [Users in another table](#users-in-another-table).
 5. Check what will run. `create_logins_table` and `create_login_attempts_table` must be pending:
 
    ```bash
@@ -246,15 +264,18 @@ docker compose run --rm app ./atria migrate:run
 
 The module uses only `users`, with the columns `id`, `name`, `email` (unique, up to 100
 characters) and `password_hash`. Hashes of `password_hash()` keep working. The migration creates
-the table only if it does not exist, and says nothing when it does. Change these tables only after
+the table only if it does not exist. When it exists without one of these columns,
+`migrate:run` stops with an error before any change. Change these tables only after
 the backup of step 8:
 
 - **Users in a table with another name**: run the migrations and copy the users before starting
   2.0. Keep the ids if other tables refer to them.
 - **A `users` table of your own, with other columns**: rename it before the migrations, then copy
-  the users. Otherwise the migrations succeed and every login fails.
-- **A `users` table of your own, with these columns**: it is used as it is. From then on
-  `migrate:rollback` can delete it: see [Going back to 1.x](#going-back-to-1x).
+  the users.
+- **A `users` table of your own, with these columns**: it is used as it is, and
+  `migrate:rollback` never deletes it. Only the names of the columns are checked: `email` must be
+  unique, and `id` must have a type that a `BIGINT` foreign key (`BIGINT UNSIGNED` on MySQL) can
+  refer to.
 
 With the users in `accounts`, for example:
 
@@ -281,11 +302,9 @@ as new accounts and changed passwords, is lost.
 
 ### Without losing what 2.0 wrote
 
-`migrate:rollback` keeps the new accounts, but **it can delete the `users` table with all the
-accounts**. Rolling back `create_users_table` drops `users`, even when the table existed before the
-migration, which then changed nothing. This happens to applications that had `driver` set to
-`custom` or `off` and their own `users` table: 1.x never recorded that migration, so 2.0 records it
-in its own batch.
+`migrate:rollback` keeps the `users` table with all the accounts, also the new ones, whoever
+created the table. It deletes `logins` and `login_attempts`, and reverts every other migration
+that ran with them.
 
 Make another backup and read the Batch column of `migrate:status`, with the code of 2.0. The
 rollback reverts every migration with the highest number:
@@ -300,18 +319,18 @@ rollback reverts every migration with the highest number:
 Roll back only when all of this is true. Otherwise, restore the backup:
 
 - `create_logins_table` and `create_login_attempts_table` have the highest number of the table.
-- `create_users_table` and `create_refresh_tokens_table` have a lower number, as above. **With the
-  same number, the rollback deletes `users`**, or stops halfway when a foreign key refers to it, and
-  1.x does not work in either case.
+- `create_users_table` and `create_refresh_tokens_table` have a lower number, as above, or 1.x ran
+  with `driver` set to `custom` or `off`. The 1.x driver needs `refresh_tokens`, which does not
+  exist after a rollback that reverts the four.
 - Any other migration with the highest number can be reverted too: its tables and columns are
   deleted with their data.
 
-Then, with 2.0 stopped, run it **once**:
+Then, with 2.0 stopped, run it **once**, because a second run reverts the batch of 1.x:
 
 ```bash
 vendor/bin/atria migrate:rollback
 ```
 
-A second run, `--steps=2` or `--all` reverts the batch of 1.x and deletes `users`. After the
-single rollback `refresh_tokens` exists again, empty, and 1.x can start with its old environment.
-Everyone has to enter once more.
+Before it reverts anything, the command stops if there is a `refresh_tokens` table that is not the
+one of 1.x. In the example, `refresh_tokens` exists again, empty, and 1.x can start with its old
+environment. Everyone has to enter once more.

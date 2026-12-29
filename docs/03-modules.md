@@ -105,9 +105,7 @@ $query->orderBy($columns[$sort] ?? 'name', $direction);
 
 `orderBy()` accepts only `ASC` and `DESC`, in any case, and `join()` and `leftJoin()`
 accept only `=`, `!=`, `<>`, `<`, `>`, `<=` and `>=`. Anything else, including `LIKE` in a
-join and `DESC NULLS LAST` as a direction, throws an `InvalidArgumentException`. A query
-builder of the application can accept other join operators by overriding
-`VALID_JOIN_OPERATORS`.
+join and `DESC NULLS LAST` as a direction, throws an `InvalidArgumentException`.
 
 Migrations describe tables with `$this->schema` instead of dialect SQL:
 
@@ -124,6 +122,11 @@ $this->schema->create('posts', static function (Blueprint $table): void {
 
 Columns are `NOT NULL` unless `nullable()`. `$this->queryBuilder->createTable()` still
 accepts raw column definitions for dialect-specific needs.
+
+A migration can check the database before the command changes anything. `checkUp()` of every
+pending migration runs before the first `up()`, and `checkDown()` of every migration to revert
+before the first `down()`; an exception stops the command. `$this->schema->columns('posts')` lists
+the columns of a table, or nothing when it does not exist.
 
 Database configuration defines the default connection, connection details, model path,
 and migration path or paths. For CLI migrations, `Config` registers `Migrator` and adds
@@ -196,6 +199,9 @@ Upgrading to 2.0:
   `ConnectionLink` of the caller's open transaction (or null), SQLite its `SQLite3` object.
 - `PdoConnection` was removed: custom drivers extend `PooledConnection` with a
   `ConnectionLink`, or implement `DatabaseConnection` directly.
+- Custom schema grammars implement `compileListTables()`, `compileListColumns()` and
+  `compileDropAll()`.
+- `Migrator::run()` and `rollback()` return the migrations they handled instead of printing them.
 - The PHP session starts lazily: code reading `$_SESSION` directly must go through
   `Atria\Http\Session` (see the runtime lifecycle).
 
@@ -283,7 +289,8 @@ is also reported as a repeated email.
 
 `AuthMiddleware` puts the user in the `auth_user`, `auth_user_id` and `auth_email` request
 attributes. Without a valid login it redirects clients that accept HTML and answers 401 in
-JSON to the others. `GuestMiddleware` redirects users who already have a login. Only routes
+JSON to the others, without clearing the cookie: a late response to an old token would delete
+the cookie of a newer login. `GuestMiddleware` redirects users who already have a login. Only routes
 with one of these middlewares query the database for the login.
 
 Password checks are limited to 5 failures per email and IP and 50 per IP in 15 minutes.
@@ -306,9 +313,16 @@ would forget it. Behind a proxy, the limits depend on
 language, catch the exception and throw a new one with the same `retryAfter`; `minutes()` has
 the wait rounded up.
 
-The tables are always `users`, `logins` and `login_attempts`. An application adds columns to
-`users` with its own migrations. Run the migrations before the first login: without
-`login_attempts`, every password check is a 500.
+A wrong password costs the same work for an unknown email and for an account with a bcrypt hash of
+the current cost or a lower one, so the response time does not tell whether the account exists.
+The first entry updates a hash of a lower cost.
+
+The tables are always `users`, `logins` and `login_attempts`. The migrations use a `users` table that
+already exists if it has `id`, `name`, `email` and `password_hash`, and never delete it: a rollback
+leaves it with the accounts. They stop before any change when it lacks one of these columns, or
+when another table with the name of `logins`, `login_attempts` or the `refresh_tokens` of 1.x is
+not theirs. An application adds columns to `users` with its own migrations. Run the migrations before
+the first login: without `login_attempts`, every password check is a 500.
 
 To come from 1.x, follow [Upgrading to 2.0: Security](05-upgrading-security-2.0.md).
 
@@ -397,6 +411,14 @@ When Mercure is enabled, `subscribe_jwt_key` must have at least 32 bytes and mus
 key, and the CLI runs without one. The hub's publisher key never reaches the Core: the
 application that configures the hub must check it.
 
+`$response->mercureAuthorization($topics)` gives the browser a cookie with a token for the hub, valid
+for `subscribe_jwt_ttl` seconds. The hub checks only that token, not the login. When the user leaves,
+call `$response->clearMercureAuthorization()`, because `AuthManager::logout()` knows nothing of
+Mercure. This removes the cookie from that browser, but a token already issued cannot be revoked:
+a copy of it, or a device whose login was ended by a password change, `logoutOthers()` or
+`logoutEverywhere()`, can receive the messages of its topics until the token expires. A shorter
+`subscribe_jwt_ttl` reduces that time, and pages must then renew the cookie more often.
+
 ## CLI
 
 `bin/atria` runs commands through `Atria\Cli\CommandRunner`. Composer installs it as
@@ -417,7 +439,7 @@ may also ship their own short script, like Atria's `./atria`, that requires
 | --- | --- |
 | `list` (default) | Commands grouped by prefix |
 | `migrate:run` | Run pending migrations; Ctrl+C stops after the current one |
-| `migrate:rollback [--steps=N] [--all]` | Roll back the last batches, without confirmation; deletes their tables and data |
+| `migrate:rollback [--steps=N] [--all]` | Roll back the last batches, without confirmation; deletes their tables and data, except `users` |
 | `migrate:status` | Table of migrations, batches and Ran/Pending |
 | `migrate:fresh [--force]` | Drop every table of the database, also those that no migration created, and migrate again; asks for confirmation, and without a terminal (or with `-n`) runs only with `--force` |
 | `key:generate` | Print a new random key, such as the Mercure ones (only the key goes to stdout) |
@@ -489,8 +511,9 @@ unset; prompts are skipped (defaults used) when STDIN is not a terminal.
 
 Rolling back a migration that creates a table drops the table with its rows, even if it existed
 before: `create()` does nothing when the table exists, but the migration is recorded all the same.
-With Auth, that includes `users`, so `--all`, or enough `--steps`, deletes every account. Check
-the batches in `migrate:status` and make a backup first.
+The Auth migrations are the exception: they never delete `users`, so a column that the application
+added stays too, unless its own migration removes it. Check the batches in `migrate:status` and make
+a backup first. To start from an empty database, use `migrate:fresh`.
 
 Migrations behind the commands: `Migrator::run()` and `rollback()` accept a progress
 callback and a stop check and return the migrations they handled; `status()` lists every
