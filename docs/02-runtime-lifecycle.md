@@ -20,6 +20,23 @@ using the current project's `config/` directory and calls `App::handleCommand()`
 configures the container for the CLI and hands the arguments to `Atria\Cli\CommandRunner`
 (see Built-in Modules › CLI).
 
+### Environment variables in configuration
+
+Configuration files read the environment with `Atria\Helpers\Env`:
+
+```php
+'worker_mode' => Env::bool('WORKER_MODE', true),
+'max_requests' => Env::int('MAX_REQUESTS', 1000),
+```
+
+- `get()` returns the variable as a string, without checking it.
+- `int()` and `bool()` return a typed value. An invalid one stops the boot with an error that
+  names the variable and never shows its value.
+- `bool()` accepts what PHP's `FILTER_VALIDATE_BOOL` accepts: `1`, `true`, `on` and `yes`, or
+  `0`, `false`, `off`, `no` and an empty string.
+- All three return the default, `null` when omitted, only when the variable is not set. An
+  empty variable is set: `get()` returns `''`, `bool()` returns `false` and `int()` fails.
+
 ## HTTP Request Flow
 
 For each request, the runtime follows this sequence:
@@ -125,7 +142,7 @@ browser starts downloading them while the application still builds the page. Lis
 
 ```php
 'early_hints' => [
-    'enabled' => EnvHelper::env('EARLY_HINTS', false),
+    'enabled' => Env::bool('EARLY_HINTS', false),
     'assets' => [
         '/assets/style.css' => 'style',
         '/assets/main.js' => 'module',
