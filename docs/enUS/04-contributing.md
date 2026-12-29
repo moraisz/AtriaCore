@@ -36,7 +36,7 @@ components in `tests/Feature/`. Reuse or add focused fixtures under `tests/Fixtu
 
 `tests/Integration/Database/` runs against real databases. SQLite always runs in memory.
 PostgreSQL and MySQL run only when `DB_TEST_PGSQL_HOST` / `DB_TEST_MYSQL_HOST` are set,
-together with the matching `_PORT`, `_DATABASE`, `_USERNAME` and `_PASSWORD` variables;
+together with the matching `_PORT`, `_DATABASE`, `_USERNAME` and `_PASSWORD` variables.
 They also need the `pgsql` and `mysqli` extensions. CI provides both services, and
 `composer ci` (below) provides them locally.
 

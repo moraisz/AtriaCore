@@ -3,6 +3,8 @@
 This documentation explains how Atria Core is structured, how its runtime works, and
 how to contribute changes safely.
 
+It is also available in [Brazilian Portuguese](../ptBR/00-index.md).
+
 | Document | Purpose |
 | --- | --- |
 | [01. Architecture](01-architecture.md) | Package boundaries, source layout, dependencies, and extension points. |

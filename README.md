@@ -12,7 +12,8 @@ Mercure, an optional Vite integration, and FrankenPHP worker mode.
 
 Technical documentation for framework contributors starts at the
 [documentation index](docs/enUS/00-index.md): architecture, runtime lifecycle, modules,
-contributing, and the guides for upgrading to 2.0.
+contributing, and the guides for upgrading to 2.0. It is also available in
+[Brazilian Portuguese](docs/ptBR/00-index.md).
 
 ## Requirements
 
