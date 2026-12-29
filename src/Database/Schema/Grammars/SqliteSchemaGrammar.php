@@ -27,6 +27,11 @@ class SqliteSchemaGrammar extends SchemaGrammar
         return "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'";
     }
 
+    public function compileListColumns(): string
+    {
+        return 'SELECT name FROM pragma_table_info(?)';
+    }
+
     public function compileDropAll(array $tables): array
     {
         return [

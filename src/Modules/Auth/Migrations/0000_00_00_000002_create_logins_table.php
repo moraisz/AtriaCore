@@ -4,10 +4,24 @@ declare(strict_types=1);
 
 namespace Atria\Modules\Auth\Migrations;
 
-use Atria\Database\AbstractClasses\Migration;
 use Atria\Database\Schema\Blueprint;
+use Atria\Modules\Auth\AuthMigration;
 
-return new class extends Migration {
+return new class extends AuthMigration {
+    public function checkUp(): void
+    {
+        $this->checkUsers();
+        $this->checkRefreshTokens();
+        $this->checkOwnTable('logins', [
+            'id', 'user_id', 'token_hash', 'user_agent', 'last_used_at', 'expires_at', 'created_at',
+        ]);
+    }
+
+    public function checkDown(): void
+    {
+        $this->checkRefreshTokens();
+    }
+
     public function up(): void
     {
         $this->schema->create('logins', static function (Blueprint $table): void {

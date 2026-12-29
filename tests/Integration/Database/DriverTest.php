@@ -22,6 +22,8 @@ use Atria\Modules\Auth\Exceptions\TooManyAttemptsException;
  * are covered by ConcurrencyTest.
  */
 
+const AUTH_MIGRATIONS = __DIR__ . '/../../../src/Modules/Auth/Migrations';
+
 final class IntegrationItem extends Model
 {
     protected static function table(): string
@@ -88,7 +90,7 @@ function freshIntegrationDatabase(string $driver): array
         test()->markTestSkipped("{$driver}: DB_TEST_*_HOST is not set or the PHP extension is missing");
     }
 
-    foreach (['login_attempts', 'logins', 'refresh_tokens', 'users', 'integration_items', 'migrations'] as $table) {
+    foreach (['login_attempts', 'logins', 'refresh_tokens', 'integration_notes', 'users', 'integration_items', 'migrations'] as $table) {
         $db['schema']->drop($table);
     }
 
@@ -158,7 +160,7 @@ test('transaction rolls back on failure', function (string $driver) {
 
 test('migrator runs and rolls back the auth migrations', function (string $driver) {
     $db = freshIntegrationDatabase($driver);
-    $migrator = new Migrator(($db['queryBuilder'])(), $db['schema'], dirname(__DIR__, 3) . '/src/Modules/Auth/Migrations');
+    $migrator = new Migrator(($db['queryBuilder'])(), $db['schema'], AUTH_MIGRATIONS);
 
     ob_start();
     $migrator->run();
@@ -179,12 +181,12 @@ test('migrator runs and rolls back the auth migrations', function (string $drive
     ob_end_clean();
 
     expect(($db['queryBuilder'])()->select(['migration'])->from('migrations')->execute())->toBe([]);
-    expect($db['schema']->tables())->not->toContain('logins')->not->toContain('login_attempts')->not->toContain('refresh_tokens')->not->toContain('users');
+    expect($db['schema']->tables())->not->toContain('logins')->not->toContain('login_attempts')->not->toContain('refresh_tokens')->toContain('users');
 })->with('drivers');
 
 test('a database with the auth migrations of 1.0.0 migrates and keeps its users', function (string $driver) {
     $db = freshIntegrationDatabase($driver);
-    $migrations = dirname(__DIR__, 3) . '/src/Modules/Auth/Migrations';
+    $migrations = AUTH_MIGRATIONS;
     $published = sys_get_temp_dir() . '/atria-auth-1.0.0-' . bin2hex(random_bytes(6));
     mkdir($published);
 
@@ -212,9 +214,84 @@ test('a database with the auth migrations of 1.0.0 migrates and keeps its users'
         ->and($auth->userIdFor($auth->enter()))->toBe($userId);
 })->with('drivers');
 
+test('the auth migrations use a users table of the application and never delete it', function (string $driver) {
+    $db = freshIntegrationDatabase($driver);
+    $db['schema']->create('users', static function (Blueprint $table): void {
+        $table->id();
+        $table->string('name', 100)->nullable();
+        $table->string('email', 100)->unique();
+        $table->string('password_hash');
+        $table->string('document')->nullable();
+    });
+    $db['schema']->create('integration_notes', static function (Blueprint $table): void {
+        $table->id();
+        $table->foreignId('user_id')->references('users')->cascadeOnDelete();
+    });
+    $auth = new AuthFixture(queryBuilder: $db['queryBuilder']);
+    $userId = $auth->addUser();
+    $auth->query()->insertInto('integration_notes', ['user_id'])->values([$userId])->execute();
+    $migrator = new Migrator(($db['queryBuilder'])(), $db['schema'], AUTH_MIGRATIONS);
+
+    $migrator->run();
+    expect($auth->userIdFor($auth->enter()))->toBe($userId);
+
+    expect($migrator->rollback())->toHaveCount(4)
+        ->and($db['schema']->tables())->not->toContain('logins')->not->toContain('login_attempts')->not->toContain('refresh_tokens')
+        ->and($auth->query()->select(['user_id'])->from('integration_notes')->execute())->toBe([['user_id' => $userId]])
+        ->and($auth->query()->select(['email'])->from('users')->execute())->toBe([['email' => 'ana@example.com']]);
+
+    $migrator->run();
+    expect($auth->userIdFor($auth->enter()))->toBe($userId);
+})->with('drivers');
+
+test('a table that the auth migrations cannot use stops them before any change', function (string $driver, string $table, string $message) {
+    $db = freshIntegrationDatabase($driver);
+    $db['schema']->create($table, static function (Blueprint $table): void {
+        $table->id();
+        $table->string('email');
+        $table->string('note');
+    });
+    ($db['queryBuilder'])()->insertInto($table, ['email', 'note'])->values(['ana@example.com', 'mine'])->execute();
+    $tables = $db['schema']->tables();
+    $migrator = new Migrator(($db['queryBuilder'])(), $db['schema'], AUTH_MIGRATIONS);
+
+    expect(fn() => $migrator->run())->toThrow(RuntimeException::class, $message)
+        ->and($db['schema']->tables())->toEqualCanonicalizing([...$tables, 'migrations'])
+        ->and(array_column($migrator->status(), 'batch'))->toBe([null, null, null, null])
+        ->and(($db['queryBuilder'])()->select(['note'])->from($table)->execute())->toBe([['note' => 'mine']]);
+})->with('drivers')->with([
+    'users' => ['users', 'The table "users" has no name, password_hash'],
+    'refresh_tokens' => ['refresh_tokens', 'The table "refresh_tokens" was not created by Atria'],
+    'logins' => ['logins', 'The table "logins" was not created by Atria'],
+    'login_attempts' => ['login_attempts', 'The table "login_attempts" was not created by Atria'],
+]);
+
+test('tables that an interrupted run of the auth migrations left are finished by the next one', function (string $driver) {
+    $db = freshIntegrationDatabase($driver);
+    $migrator = new Migrator(($db['queryBuilder'])(), $db['schema'], AUTH_MIGRATIONS);
+    $migrator->run();
+    ($db['queryBuilder'])()->deleteFrom('migrations')->where('migration', '!=', '0000_00_00_000000_create_users_table')->execute();
+
+    expect($migrator->run())->toHaveCount(3);
+})->with('drivers');
+
+test('a refresh_tokens table that the application created later stops the rollback before any change', function (string $driver) {
+    $db = freshIntegrationDatabase($driver);
+    $migrator = new Migrator(($db['queryBuilder'])(), $db['schema'], AUTH_MIGRATIONS);
+    $migrator->run();
+    $db['schema']->create('refresh_tokens', static function (Blueprint $table): void {
+        $table->id();
+        $table->string('note');
+    });
+    $before = [$db['schema']->tables(), $migrator->status()];
+
+    expect(fn() => $migrator->rollback())->toThrow(RuntimeException::class, 'The table "refresh_tokens" was not created by Atria')
+        ->and([$db['schema']->tables(), $migrator->status()])->toBe($before);
+})->with('drivers');
+
 test('logins authenticate, record their use, expire and end with their user', function (string $driver) {
     $db = freshIntegrationDatabase($driver);
-    new Migrator(($db['queryBuilder'])(), $db['schema'], dirname(__DIR__, 3) . '/src/Modules/Auth/Migrations')->run();
+    new Migrator(($db['queryBuilder'])(), $db['schema'], AUTH_MIGRATIONS)->run();
     $auth = new AuthFixture(queryBuilder: $db['queryBuilder']);
     $userId = $auth->addUser();
     $used = $auth->enter();
@@ -237,7 +314,7 @@ test('logins authenticate, record their use, expire and end with their user', fu
 
 test('failed attempts block, expire and are cleared by an entry', function (string $driver) {
     $db = freshIntegrationDatabase($driver);
-    new Migrator(($db['queryBuilder'])(), $db['schema'], dirname(__DIR__, 3) . '/src/Modules/Auth/Migrations')->run();
+    new Migrator(($db['queryBuilder'])(), $db['schema'], AUTH_MIGRATIONS)->run();
     $auth = new AuthFixture(new CountingHasher(), $db['queryBuilder']);
     $auth->addUser();
 
@@ -256,7 +333,7 @@ test('failed attempts block, expire and are cleared by an entry', function (stri
 
 test('every spelling of an email that the database matches shares its limit', function (string $driver, ?string $collation, string $variant) {
     $db = freshIntegrationDatabase($driver);
-    new Migrator(($db['queryBuilder'])(), $db['schema'], dirname(__DIR__, 3) . '/src/Modules/Auth/Migrations')->run();
+    new Migrator(($db['queryBuilder'])(), $db['schema'], AUTH_MIGRATIONS)->run();
     if ($collation !== null) {
         $db['connection']->execute("ALTER TABLE users MODIFY email VARCHAR(100) CHARACTER SET utf8mb4 COLLATE {$collation} NOT NULL", []);
     }
@@ -276,7 +353,7 @@ test('every spelling of an email that the database matches shares its limit', fu
 
 test('any User-Agent header can enter', function (string $driver, string $userAgent, string $stored) {
     $db = freshIntegrationDatabase($driver);
-    new Migrator(($db['queryBuilder'])(), $db['schema'], dirname(__DIR__, 3) . '/src/Modules/Auth/Migrations')->run();
+    new Migrator(($db['queryBuilder'])(), $db['schema'], AUTH_MIGRATIONS)->run();
     $auth = new AuthFixture(queryBuilder: $db['queryBuilder']);
     $userId = $auth->addUser();
 
@@ -291,7 +368,7 @@ test('any User-Agent header can enter', function (string $driver, string $userAg
 
 test('of two registrations with the same email at the same time, one works and the other receives 422', function (string $driver) {
     $db = freshIntegrationDatabase($driver);
-    new Migrator(($db['queryBuilder'])(), $db['schema'], dirname(__DIR__, 3) . '/src/Modules/Auth/Migrations')->run();
+    new Migrator(($db['queryBuilder'])(), $db['schema'], AUTH_MIGRATIONS)->run();
     $auth = new AuthFixture(queryBuilder: $db['queryBuilder']);
     $register = static function () use ($auth): int {
         try {

@@ -55,13 +55,20 @@ class Migrator
     {
         $executed = $this->getExecutedMigrations();
         $batch = $this->getNextBatch();
+        $pending = [];
         $ran = [];
 
         foreach ($this->migrationFiles() as $migration => $file) {
-            if (in_array($migration, $executed, true)) {
-                continue;
+            if (!in_array($migration, $executed, true)) {
+                $pending[$migration] = $this->load($migration, $file);
             }
+        }
 
+        foreach ($pending as $instance) {
+            $instance->checkUp();
+        }
+
+        foreach ($pending as $migration => $instance) {
             if ($shouldStop !== null && $shouldStop()) {
                 break;
             }
@@ -69,7 +76,7 @@ class Migrator
             $report?->__invoke('migrating', $migration, 0.0);
             $start = hrtime(true);
 
-            $this->load($migration, $file)->up();
+            $instance->up();
             $this->logMigration($migration, $batch);
 
             $report?->__invoke('migrated', $migration, (hrtime(true) - $start) / 1e9);
@@ -114,6 +121,7 @@ class Migrator
             ->orderBy('id', 'DESC')
             ->execute();
 
+        $instances = [];
         $rolledBack = [];
 
         foreach ($migrations as $migration) {
@@ -124,6 +132,14 @@ class Migrator
                 throw new \RuntimeException("Migration file not found for {$migrationName}");
             }
 
+            $instances[$migrationName] = $this->load($migrationName, $file);
+        }
+
+        foreach ($instances as $instance) {
+            $instance->checkDown();
+        }
+
+        foreach ($instances as $migrationName => $instance) {
             if ($shouldStop !== null && $shouldStop()) {
                 break;
             }
@@ -131,7 +147,7 @@ class Migrator
             $report?->__invoke('rolling back', $migrationName, 0.0);
             $start = hrtime(true);
 
-            $this->load($migrationName, $file)->down();
+            $instance->down();
             $this->removeMigration($migrationName);
 
             $report?->__invoke('rolled back', $migrationName, (hrtime(true) - $start) / 1e9);

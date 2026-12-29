@@ -35,6 +35,11 @@ class PgSqlSchemaGrammar extends SchemaGrammar
         return 'SELECT tablename AS name FROM pg_tables WHERE schemaname = current_schema()';
     }
 
+    public function compileListColumns(): string
+    {
+        return 'SELECT attname AS name FROM pg_attribute WHERE attrelid = to_regclass(?) AND attnum > 0 AND NOT attisdropped';
+    }
+
     public function compileDropAll(array $tables): array
     {
         return ['DROP TABLE IF EXISTS ' . implode(', ', array_map($this->quoteIdentifier(...), $tables)) . ' CASCADE'];

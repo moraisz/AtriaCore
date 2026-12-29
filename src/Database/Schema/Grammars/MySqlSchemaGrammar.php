@@ -41,6 +41,11 @@ class MySqlSchemaGrammar extends SchemaGrammar
         return "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'";
     }
 
+    public function compileListColumns(): string
+    {
+        return 'SELECT column_name AS name FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ?';
+    }
+
     /**
      * FOREIGN_KEY_CHECKS is per connection, hence dropAllInTransaction() pinning one.
      */

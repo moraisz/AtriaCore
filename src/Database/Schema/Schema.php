@@ -42,17 +42,17 @@ class Schema
      */
     public function tables(): array
     {
-        $names = [];
+        return $this->names($this->grammar->compileListTables());
+    }
 
-        foreach ($this->connection->execute($this->grammar->compileListTables(), [])->rows as $row) {
-            $name = $row['name'] ?? null;
-
-            if (is_string($name)) {
-                $names[] = $name;
-            }
-        }
-
-        return $names;
+    /**
+     * Names of the table's columns, or an empty list when the table does not exist.
+     *
+     * @return list<string>
+     */
+    public function columns(string $table): array
+    {
+        return $this->names($this->grammar->compileListColumns(), [$table]);
     }
 
     /**
@@ -91,5 +91,17 @@ class Schema
 
             throw $e;
         }
+    }
+
+    /**
+     * @param array<int, mixed> $bindings
+     * @return list<string> The `name` column of the result.
+     */
+    private function names(string $sql, array $bindings = []): array
+    {
+        return array_values(array_filter(
+            array_column($this->connection->execute($sql, $bindings)->rows, 'name'),
+            is_string(...),
+        ));
     }
 }
