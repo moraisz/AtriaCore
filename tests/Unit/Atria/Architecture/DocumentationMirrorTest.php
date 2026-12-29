@@ -12,7 +12,6 @@ const PENDING_TRANSLATIONS = [
 
     'modules/',
 
-    'upgrading/',
 
 ];
 

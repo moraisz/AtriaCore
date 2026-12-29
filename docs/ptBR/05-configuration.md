@@ -185,7 +185,7 @@ retornar um array vazio.
 - Para deixar `login.max_seconds` menor que 7 dias, defina também `login.idle_seconds`.
 - As opções da 1.x são recusadas: `driver`, `secret`, `tables`, `access_ttl`, `refresh_ttl`,
   `cookies.access` e `cookies.refresh`
-  ([Migração para a 2.0: segurança](../enUS/upgrading/2.0-security.md#1-replace-configauthphp)).
+  ([Migração para a 2.0: segurança](upgrading/2.0-security.md#1-substitua-configauthphp)).
 
 Variáveis convencionais: `AUTH_REDIRECT_GUEST_TO`, `AUTH_REDIRECT_AUTHENTICATED_TO`,
 `AUTH_LOGIN_COOKIE`, `AUTH_COOKIE_SECURE` e `AUTH_COOKIE_SAME_SITE`.

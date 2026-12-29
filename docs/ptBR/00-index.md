@@ -31,9 +31,9 @@ Ela também está disponível em [inglês](../enUS/00-index.md).
 
 | Guia | Conteúdo |
 | --- | --- |
-| [Migração para a 2.0](../enUS/upgrading/00-index.md) | Comece aqui: todos os passos da 1.x para a 2.0, em ordem, com o deploy no final. |
-| [Migração para a 2.0: segurança](../enUS/upgrading/2.0-security.md) | Passos para levar a auth, o CSRF e a configuração de uma aplicação da 1.x para a 2.0. |
-| [Migração para a 2.0: classes e pontos de extensão](../enUS/upgrading/2.0-classes.md) | Nomes novos, classes fechadas e a regra do container para o código de uma aplicação da 1.x. |
+| [Migração para a 2.0](upgrading/00-index.md) | Comece aqui: todos os passos da 1.x para a 2.0, em ordem, com o deploy no final. |
+| [Migração para a 2.0: segurança](upgrading/2.0-security.md) | Passos para levar a auth, o CSRF e a configuração de uma aplicação da 1.x para a 2.0. |
+| [Migração para a 2.0: classes e pontos de extensão](upgrading/2.0-classes.md) | Nomes novos, classes fechadas e a regra do container para o código de uma aplicação da 1.x. |
 
 ## Escopo
 
