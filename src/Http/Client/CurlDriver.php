@@ -30,6 +30,11 @@ final class CurlDriver
 
     private ?string $timer = null;
 
+    /**
+     * Creates the curl handles that every transfer of this driver shares.
+     *
+     * @param float $interval Seconds between two checks of the transfers of suspended tasks.
+     */
     public function __construct(
         private readonly EventLoop $loop,
         private readonly float $interval = 0.001,

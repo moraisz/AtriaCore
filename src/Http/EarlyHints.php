@@ -32,6 +32,7 @@ final class EarlyHints
      *
      * @param array<mixed> $assets
      * @return array<string, string>
+     * @throws InvalidArgumentException When a path is not a valid URL or a type is unknown.
      */
     public static function links(array $assets): array
     {

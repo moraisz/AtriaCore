@@ -11,6 +11,12 @@ namespace Atria\Http;
  */
 final class ExceptionLog
 {
+    /**
+     * Writes the exception, its stack trace and the exceptions that caused it, without the arguments
+     * of the calls.
+     *
+     * @param string $context Text that goes before the exception.
+     */
     public static function write(\Throwable $exception, string $context = ''): void
     {
         error_log(($context === '' ? '' : "{$context} ") . self::describe($exception));
