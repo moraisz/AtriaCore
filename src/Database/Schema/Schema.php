@@ -8,6 +8,13 @@ use Atria\Database\Contracts\DatabaseConnection;
 use Atria\Database\Schema\Grammars\SchemaGrammar;
 use Closure;
 
+/**
+ * Creates, drops and lists tables in the dialect of the configured driver. Each call runs right
+ * away on the connection.
+ *
+ * create() and drop() put the names of tables and columns in the SQL unescaped. Never take them
+ * from user input.
+ */
 final class Schema
 {
     /**
@@ -19,9 +26,11 @@ final class Schema
     ) {}
 
     /**
-     * Creates the table and its indexes when the table does not exist yet.
+     * Creates the table and its indexes. A table that already exists is left as it is, without an
+     * error; PostgreSQL and SQLite still create the indexes that it does not have.
      *
-     * @param Closure(Blueprint): void $callback
+     * @param Closure(Blueprint): void $callback Declares the columns and indexes.
+     * @throws \InvalidArgumentException When a default value is not null or a scalar.
      */
     public function create(string $table, Closure $callback): void
     {
@@ -33,6 +42,7 @@ final class Schema
         }
     }
 
+    /** Drops the table and its data. Does nothing when the table does not exist. */
     public function drop(string $table): void
     {
         $this->connection->execute($this->grammar->compileDrop($table), []);

@@ -19,8 +19,12 @@ use Atria\Database\Exceptions\QueryException;
 final class MySqlPlaceholders
 {
     /**
+     * Returns the SQL with each placeholder replaced by the literal of its binding, in order.
+     *
      * @param array<int, mixed> $bindings
-     * @param callable(string): string $escape
+     * @param callable(string): string $escape Escapes the content of a string, without adding quotes.
+     * @throws QueryException When the number of placeholders and of bindings differ.
+     * @throws \InvalidArgumentException When a binding is INF, NAN or of a type that has no literal.
      */
     public static function interpolate(string $sql, array $bindings, callable $escape): string
     {
