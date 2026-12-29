@@ -17,16 +17,6 @@ use Tests\Fixtures\docblocks\Nested\EnumWithoutDocblock;
 use Tests\Fixtures\docblocks\Nested\TraitWithoutDocblock;
 
 /**
- * Namespaces still without every description. Remove only the line of the entry and leave
- * the blank ones, so branches that remove different entries merge without a conflict.
- */
-const PENDING_DOCBLOCKS = [
-
-
-
-];
-
-/**
  * Whether the docblock says something before its first tag: an @internal line says who
  * uses the element, not what it does.
  */
@@ -93,38 +83,12 @@ function missingDescriptionsIn(string $directory): array
     return $missing;
 }
 
-/**
- * @param list<string> $missing
- * @return list<string>
- */
-function missingInNamespace(array $missing, string $namespace): array
-{
-    return array_values(array_filter(
-        $missing,
-        static fn(string $name): bool => str_starts_with($name, $namespace . '\\'),
-    ));
-}
-
 test('every class and every public or protected method has a description', function () {
     $missing = missingDescriptionsIn(__DIR__ . '/../../../../src');
-
-    foreach (PENDING_DOCBLOCKS as $namespace) {
-        $missing = array_diff($missing, missingInNamespace($missing, $namespace));
-    }
 
     expect($missing)->toBeEmpty(
         "Say in the docblock, before any tag, what each of these does:\n" . implode("\n", $missing),
     );
-});
-
-test('a namespace with every description is not pending', function () {
-    $missing = missingDescriptionsIn(__DIR__ . '/../../../../src');
-    $complete = array_filter(
-        PENDING_DOCBLOCKS,
-        static fn(string $namespace): bool => missingInNamespace($missing, $namespace) === [],
-    );
-
-    expect($complete)->toBeEmpty('Remove from PENDING_DOCBLOCKS: ' . implode(', ', $complete));
 });
 
 test('missing descriptions are found in every kind of class and method', function () {

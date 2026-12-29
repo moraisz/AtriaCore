@@ -5,16 +5,6 @@ declare(strict_types=1);
 namespace Tests\Unit\Atria\Architecture;
 
 /**
- * Directories still without a complete translation. Remove only the line of the entry and
- * leave the blank ones, so branches that remove different entries merge without a conflict.
- */
-const PENDING_TRANSLATIONS = [
-
-
-
-];
-
-/**
  * Compares files and heading levels; the text is translated, so it is not compared.
  *
  * @return array<string, string> What differs in each file, by path inside the language.
@@ -71,37 +61,8 @@ function firstDifferentHeading(array $english, array $portuguese): ?string
     return null;
 }
 
-/**
- * @param array<string, string> $problems
- * @return array<string, string>
- */
-function problemsInDirectory(array $problems, string $directory): array
-{
-    return array_filter(
-        $problems,
-        static fn(string $path): bool => str_starts_with($path, $directory),
-        ARRAY_FILTER_USE_KEY,
-    );
-}
-
 test('both languages have the same files with the same sections', function () {
-    $problems = mirrorProblemsIn(__DIR__ . '/../../../..');
-
-    foreach (PENDING_TRANSLATIONS as $directory) {
-        $problems = array_diff_key($problems, problemsInDirectory($problems, $directory));
-    }
-
-    expect($problems)->toBe([]);
-});
-
-test('a directory already translated is not pending', function () {
-    $problems = mirrorProblemsIn(__DIR__ . '/../../../..');
-    $translated = array_filter(
-        PENDING_TRANSLATIONS,
-        static fn(string $directory): bool => problemsInDirectory($problems, $directory) === [],
-    );
-
-    expect($translated)->toBeEmpty('Remove from PENDING_TRANSLATIONS: ' . implode(', ', $translated));
+    expect(mirrorProblemsIn(__DIR__ . '/../../../..'))->toBe([]);
 });
 
 test('missing files and sections are found in either language', function () {
