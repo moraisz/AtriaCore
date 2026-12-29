@@ -21,7 +21,6 @@ use Tests\Fixtures\docblocks\Nested\TraitWithoutDocblock;
  * the blank ones, so branches that remove different entries merge without a conflict.
  */
 const PENDING_DOCBLOCKS = [
-    'Atria\Http',
 
     'Atria\Database',
 
