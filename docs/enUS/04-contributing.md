@@ -12,9 +12,9 @@ Core unit and feature tests run independently. The sibling `Atria` repository is
 required to run this suite, but it is required to validate that a Core change works in a
 real application.
 
-The Atria application's `composer.json` consumes the sibling Core checkout through a
-Composer path repository with a symlink. Changes in this repository are therefore visible
-to Atria immediately after dependencies are installed there.
+The Atria application installs a released Core from Packagist. To try an unreleased change
+in an application, point its `composer.json` to this checkout with a Composer path
+repository. Composer links the directory, so later changes here are visible there at once.
 
 ## Change Workflow
 

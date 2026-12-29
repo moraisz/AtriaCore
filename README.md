@@ -10,14 +10,9 @@ Mercure, an optional Vite integration, and FrankenPHP worker mode.
 
 ## Developer Documentation
 
-Technical documentation for framework contributors is available in [`docs/00-index.md`](docs/00-index.md):
-
-- [Architecture](docs/01-architecture.md)
-- [Runtime Lifecycle](docs/02-runtime-lifecycle.md)
-- [Built-in Modules](docs/03-modules.md)
-- [Contributing](docs/04-contributing.md)
-- [Upgrading to 2.0: Security](docs/05-upgrading-security-2.0.md)
-- [Upgrading to 2.0: Classes and Extension Points](docs/06-upgrading-classes-2.0.md)
+Technical documentation for framework contributors starts at the
+[documentation index](docs/enUS/00-index.md): architecture, runtime lifecycle, modules,
+contributing, and the guides for upgrading to 2.0.
 
 ## Requirements
 
@@ -25,5 +20,5 @@ Technical documentation for framework contributors is available in [`docs/00-ind
 
 ## Development
 
-See the [contribution guide](docs/04-contributing.md) for the complete development workflow,
+See the [contribution guide](docs/enUS/04-contributing.md) for the complete development workflow,
 including integration validation with the sibling Atria application.
