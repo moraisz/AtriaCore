@@ -7,8 +7,8 @@ connection, a query builder and a schema grammar:
 | Driver | Connection | PHP extension |
 | --- | --- | --- |
 | `pgsql` | `PgSqlConnection` (non-blocking, pooled) | `pgsql` |
-| `mysql`, `mariadb` | `MySqlConnection` (non-blocking queries, pooled; `charset` defaults to `utf8mb4`) | `mysqli` |
-| `sqlite` | `SqliteConnection` (`database` is a file path or `:memory:`; enables foreign keys) | `sqlite3` (bundled with PHP images) |
+| `mysql`, `mariadb` | `MySqlConnection` (non-blocking queries, pooled) | `mysqli` |
+| `sqlite` | `SqliteConnection` (a file or an in-memory database; enables foreign keys) | `sqlite3` (bundled with PHP images) |
 
 The set of drivers is closed. Applications use `DatabaseConnection`, `QueryBuilder`, `Schema`,
 `Model` and `Migration`; the classes behind them, such as the connections of the table,
@@ -62,14 +62,13 @@ pending migration runs before the first `up()`, and `checkDown()` of every migra
 before the first `down()`; an exception stops the command. `$this->schema->columns('posts')` lists
 the columns of a table, or nothing when it does not exist.
 
-Database configuration defines the default connection, connection details, model path,
-and migration path or paths. For CLI migrations, `Config` registers `Migrator` and adds
-the built-in Auth migrations when the application has a `config/auth.php`.
+`config/database.php` chooses the driver, the connection options and the directories of
+migrations ([Configuration](../05-configuration.md#configdatabasephp)). For CLI migrations,
+`Config` registers `Migrator` and adds the built-in Auth migrations when the application has a `config/auth.php`.
 
 The connection is a singleton that stays open across worker requests and is `Resettable`:
 after every request, including failed ones, it rolls back any transaction left open and
-closes connections once the optional `max_lifetime` (seconds, `0` = never) has passed. A
-statement run outside a transaction is retried once on a fresh connection when the server
+closes connections older than `max_lifetime`, when it is set. A statement run outside a transaction is retried once on a fresh connection when the server
 dropped the old one; inside a transaction the error is rethrown.
 
 `DatabaseConnection::execute()` returns an `Atria\Database\Result` with `rows` and
@@ -87,7 +86,7 @@ precision. Queries always use `?` placeholders.
 
 PostgreSQL and MySQL connections extend `PooledConnection`. Outside `Task::concurrently()` they
 behave like one persistent connection. Inside `Task::concurrently()` each task borrows its own
-connection from a per-worker pool of up to `pool_size` connections (default 4), opened on
+connection from a per-worker pool of up to `pool_size` connections, opened on
 demand and kept across requests, so independent queries run at the same time
 ([Async](async.md) explains the tasks and what happens when one fails):
 

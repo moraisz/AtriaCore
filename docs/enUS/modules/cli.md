@@ -41,7 +41,8 @@ where the environment is set, usually the container:
 docker compose exec app ./atria tls:trust
 ```
 
-Applications add commands by listing their classes in `config/commands.php`:
+Applications add commands by listing their classes in
+[`config/commands.php`](../05-configuration.md#configcommandsphp):
 
 ```php
 use Atria\Cli\AbstractClasses\Command;

@@ -14,6 +14,7 @@ $app->run();
 The configuration loader reads application-owned PHP files for the container, database,
 FrankenPHP, Mercure, routes, and views. `config/auth.php` and `config/vite.php` are
 optional: the Auth and Vite modules are registered only when their file exists.
+[Configuration](05-configuration.md) lists every key of every file.
 
 The CLI entry point follows the same configuration model. `bin/atria` creates an `App`
 using the current project's `config/` directory and calls `App::handleCommand()`, which

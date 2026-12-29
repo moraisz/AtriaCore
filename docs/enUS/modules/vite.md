@@ -1,14 +1,8 @@
 # Vite (optional)
 
-The Vite module is active only when the application has a `config/vite.php`:
-
-```php
-return [
-    'entry_path' => ['app/Views/static/main.js', 'app/Views/static/style.css'],
-    'base_path' => '/build/',
-    'build_dir' => __DIR__ . '/../public/build',
-];
-```
+The Vite module is active only when the application has a `config/vite.php`, with the entries,
+the base of the URLs and the build directory
+([Configuration](../05-configuration.md#configvitephp)).
 
 Views then print the tags with `$this->viteTags()` (every entry) or
 `$this->viteTagsFor('path/to/entry.js')`. Without `config/vite.php`, both throw

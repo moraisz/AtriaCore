@@ -1,11 +1,11 @@
 # Mercure
 
 `MercureConfig`, `MercureManager`, and `MercurePublisher` are registered from
-`config/mercure.php`. `Response` can receive the manager from the router to support
-Mercure response behavior. Transport failures use the module's dedicated exception.
+`config/mercure.php` ([Configuration](../05-configuration.md#configmercurephp)).
+`Response` can receive the manager from the router to support Mercure response behavior. Transport failures use the module's dedicated exception.
 
-When Mercure is enabled, `subscribe_jwt_key` must have at least 32 bytes and must not contain
-`CHANGE-ME`; otherwise the HTTP application does not start. `atria key:generate` prints a valid
+When Mercure is enabled, the HTTP application does not start with a weak `subscribe_jwt_key`,
+because whoever knows the key can sign tokens for any topic. `atria key:generate` prints a valid
 key, and the CLI runs without one. The hub's publisher key never reaches the Core: the
 application that configures the hub must check it.
 

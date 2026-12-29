@@ -3,42 +3,17 @@
 The Auth module is active only when the application has a `config/auth.php`. Core then
 registers `AuthConfig`, `AuthManager` and `PasswordHasher` as services and adds the Auth
 migrations. Every option has a default, so the file can return an empty array; there is no
-secret:
-
-```php
-return [
-    'redirect_guest_to' => '/login',
-    'redirect_authenticated_to' => '/',
-    'cookies' => [
-        'login' => 'login_token',
-        'secure' => true,
-        'same_site' => 'Lax',
-    ],
-    'login' => [
-        'idle_seconds' => 7 * 86400,
-        'max_seconds' => 30 * 86400,
-    ],
-    'password' => [
-        'min_length' => 12,
-    ],
-    'attempts' => [
-        'per_email' => 5, // per email and IP
-        'per_ip' => 50,
-        'window' => 900,  // seconds
-    ],
-];
-```
+secret. The options are in [Configuration](../05-configuration.md#configauthphp).
 
 Without the file, a route with `AuthMiddleware` or `GuestMiddleware` throws
 `AuthNotConfiguredException`.
 
 A login is a row in the `logins` table, identified by a random token in one cookie. The
 database stores only the hash of the token, and deleting the row ends the login from the
-next request on. A login expires after `idle_seconds` without use and after `max_seconds`
-at most. Both are integers, `idle_seconds` is at least 600 (the last use is recorded at most
-every 5 minutes) and not greater than `max_seconds`; otherwise the application does not
-start. A new `idle_seconds` also applies to existing logins, a new `max_seconds` only to new
-ones. All its dates are in UTC, whatever the time zone of PHP or of the database.
+next request on. A login expires after `login.idle_seconds` without use and after
+`login.max_seconds` at most. The last use is recorded at most every 5 minutes, which limits how
+short the idle time can be. A new `idle_seconds` also applies to existing logins, a new
+`max_seconds` only to new ones. All its dates are in UTC, whatever the time zone of PHP or of the database.
 
 | `AuthManager` method | Purpose |
 | --- | --- |
@@ -61,8 +36,7 @@ In the same way, someone entering with the old password during a change is eithe
 or has the login ended by it. `changePassword()` and `logoutOthers()` throw an
 `AuthenticationException` (401) when the request has no valid login.
 
-A new password needs at least `password.min_length` characters, an integer from 1 to 72,
-and at most 72 bytes, because bcrypt ignores the rest; there is no rule about its composition.
+A new password needs at least `password.min_length` characters and at most 72 bytes, because bcrypt ignores the rest; there is no rule about its composition.
 Without `mbstring`, the minimum counts bytes. `PasswordRule::check()` applies the same limits
 elsewhere. Passwords that already exist are not checked against the rule.
 
@@ -77,11 +51,11 @@ JSON to the others, without clearing the cookie: a late response to an old token
 the cookie of a newer login. `GuestMiddleware` redirects users who already have a login. Only routes
 with one of these middlewares query the database for the login.
 
-Password checks are limited to 5 failures per email and IP and 50 per IP in 15 minutes.
+Password checks are limited to 5 failures per email and IP and 50 per IP in 15 minutes by default.
 Above that the password is not checked: `TooManyAttemptsException` answers 429 with
 `Retry-After`, and a form returns to its page with a message that says how long to wait.
-Entering clears the failures of the email and IP. The `attempts` options change the limits;
-all of them are integers above zero.
+Entering clears the failures of the email and IP. The
+[`attempts` options](../05-configuration.md#configauthphp) change the limits.
 
 Every spelling of an email that the database matches to the same account, such as one without
 accents in MySQL, shares one limit. An IPv6 client is counted by its /64 prefix, because it

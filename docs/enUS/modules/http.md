@@ -2,8 +2,8 @@
 
 `Atria\Http` provides `Request`, `Response`, `Router`, controller and middleware base
 classes, and exception handling. Routes are registered through classes listed in
-`config/routes.php`. The router obtains controllers and middleware from the container,
-which allows their constructor dependencies to be resolved consistently.
+[`config/routes.php`](../05-configuration.md#configroutesphp).
+The router obtains controllers and middleware from the container, which allows their constructor dependencies to be resolved consistently.
 
 `Request` exposes query-string helpers (`queryString()`, `queryOptionalString()`,
 `queryBool()`, `queryInt()`, and `queryStringList()`) alongside `getQuery()`.
