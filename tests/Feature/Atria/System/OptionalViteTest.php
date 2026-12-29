@@ -26,7 +26,6 @@ function configuredContainer(string $configPath, string $entryPoint): Container
 }
 
 beforeEach(function () {
-    putenv('AUTH_DRIVER=off');
     putenv('DB_CONNECTION=pgsql');
     putenv('MERCURE_ENABLED=0');
 
@@ -47,7 +46,6 @@ beforeEach(function () {
 });
 
 afterEach(function () {
-    putenv('AUTH_DRIVER');
     putenv('DB_CONNECTION');
     putenv('MERCURE_ENABLED');
 

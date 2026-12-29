@@ -16,6 +16,22 @@ error and size, plus `isValid()`, `moveTo()` and `openStream()`. The framework n
 selects a storage location: the application must validate the file and choose a safe,
 generated destination name before calling `moveTo()`.
 
+### What the Server Must Provide
+
+The Core reads two facts about the connection as the server gives them, and cannot tell
+when they are wrong:
+
+- **The client address.** `Request::getClientIp()` returns `REMOTE_ADDR` and never reads
+  `X-Forwarded-For`. Behind a proxy, the server must put the visitor's address there, and
+  accept it only from trusted proxies. Otherwise all the visitors have the proxy's address
+  and share the [limits of password checks](#authentication).
+- **HTTPS.** `Request::isSecure()` believes `X-Forwarded-Proto`, whoever sent it. The server
+  must remove `X-Forwarded-*` from every client that is not a trusted proxy.
+
+The security headers of the pages, such as `Content-Security-Policy`, also come from the server.
+There is a Caddyfile that does all this in
+[Upgrading to 2.0: Security](05-upgrading-security-2.0.md#7-prepare-the-server).
+
 ### HTTP Client
 
 `Atria\Http\Client\HttpClient` calls other services over HTTP through `ext-curl`. It is a
@@ -77,6 +93,20 @@ the table name in `dropIndex()`. `affected()` returns matched rows on every driv
 Bindings are sent with their PHP type, so `false`, `null` and integers reach the database
 as booleans, NULL and integers.
 
+Only values are bound. Table and column names enter the SQL unescaped and are not
+validated, because expressions such as `COUNT(*) AS total` are legitimate, so they must
+never come from user input. To sort by a column chosen in the URL, map the request value
+to a fixed list of columns:
+
+```php
+$columns = ['name' => 'name', 'date' => 'created_at'];
+$query->orderBy($columns[$sort] ?? 'name', $direction);
+```
+
+`orderBy()` accepts only `ASC` and `DESC`, in any case, and `join()` and `leftJoin()`
+accept only `=`, `!=`, `<>`, `<`, `>`, `<=` and `>=`. Anything else, including `LIKE` in a
+join and `DESC NULLS LAST` as a direction, throws an `InvalidArgumentException`.
+
 Migrations describe tables with `$this->schema` instead of dialect SQL:
 
 ```php
@@ -93,9 +123,14 @@ $this->schema->create('posts', static function (Blueprint $table): void {
 Columns are `NOT NULL` unless `nullable()`. `$this->queryBuilder->createTable()` still
 accepts raw column definitions for dialect-specific needs.
 
+A migration can check the database before the command changes anything. `checkUp()` of every
+pending migration runs before the first `up()`, and `checkDown()` of every migration to revert
+before the first `down()`; an exception stops the command. `$this->schema->columns('posts')` lists
+the columns of a table, or nothing when it does not exist.
+
 Database configuration defines the default connection, connection details, model path,
 and migration path or paths. For CLI migrations, `Config` registers `Migrator` and adds
-the built-in Auth migrations when standard Auth migrations are enabled.
+the built-in Auth migrations when the application has a `config/auth.php`.
 
 The connection is a singleton that stays open across worker requests and is `Resettable`:
 after every request, including failed ones, it rolls back any transaction left open and
@@ -106,7 +141,11 @@ dropped the old one; inside a transaction the error is rethrown.
 `DatabaseConnection::execute()` returns an `Atria\Database\Result` with `rows` and
 `affectedRows`. Every driver raises `Atria\Database\Exceptions\QueryException`, a
 `RuntimeException` whose `sqlState()` holds the SQLSTATE of the failure (class `08` means
-the connection failed). Results keep PHP types: integers, floats, booleans (PostgreSQL)
+the connection failed) and whose `isUniqueViolation()` recognizes a repeated unique value.
+PostgreSQL messages leave out DETAIL and CONTEXT, which quote the values of the row. The main
+message of a database can still quote one, as in MySQL's `Duplicate entry 'ana@example.com'`,
+and an exception that becomes a 500 is logged: catch unique violations on personal data.
+Results keep PHP types: integers, floats, booleans (PostgreSQL)
 and NULL come back as such, while `numeric`/`DECIMAL` values stay strings to keep their
 precision. Queries always use `?` placeholders.
 
@@ -138,6 +177,14 @@ Size the database for the worst case: `worker threads x pool_size` connections.
   through `pg_send_query_params` with unnamed statements, which also works behind
   PgBouncer in transaction mode. `?` is rewritten to `$1..$n` outside literals,
   identifiers and comments; `??` is a literal `?`, e.g. for the jsonb `?` operator.
+  The only exception is the query that identifies the login of each request: the server
+  keeps it prepared on each connection, because planning it costs several times more than
+  running it. Behind PgBouncer in transaction mode, this uses its support for prepared
+  statements (`max_prepared_statements`). Where the server does not find the prepared query
+  (without that support, or after `DISCARD ALL`) or a migration changed its columns, the
+  request repeats it the common way and the connection stops preparing it until it is
+  opened again. There is nothing to configure; the PostgreSQL log shows an error the first
+  time on each connection.
 - MySQL (`ext-mysqli`) uses native prepared statements outside `Async::run()` tasks. Inside a
   task, mysqli only supports plain-text asynchronous queries, so values are escaped into
   the SQL with `real_escape_string()` on the connection charset, and a 1 ms timer polls
@@ -145,7 +192,8 @@ Size the database for the worst case: `worker threads x pool_size` connections.
   pool keeps connections open across requests to pay that cost once.
 - SQLite (`ext-sqlite3`) works on a local file without an asynchronous API: tasks inside
   `Async::concurrently()` run their queries one after another. Writes with `RETURNING` run inside
-  a savepoint, because ext-sqlite3 would otherwise apply them twice.
+  a savepoint, because ext-sqlite3 would otherwise apply them twice. Only one connection
+  writes at a time: the others wait up to 5 seconds, and then fail with a `QueryException`.
 
 Upgrading to 2.0:
 
@@ -159,6 +207,9 @@ Upgrading to 2.0:
   `ConnectionLink` of the caller's open transaction (or null), SQLite its `SQLite3` object.
 - `PdoConnection` was removed: custom drivers extend `PooledConnection` with a
   `ConnectionLink`, or implement `DatabaseConnection` directly.
+- Custom schema grammars implement `compileListTables()`, `compileListColumns()` and
+  `compileDropAll()`.
+- `Migrator::run()` and `rollback()` return the migrations they handled instead of printing them.
 - The PHP session starts lazily: code reading `$_SESSION` directly must go through
   `Atria\Http\Session` (see the runtime lifecycle).
 
@@ -174,26 +225,144 @@ already run are not affected.
 
 ## Authentication
 
-`Atria\Modules\Auth` is configured from `config/auth.php`. When its driver is enabled,
-Core registers `AuthConfig`, `AuthTokenService`, and `AuthManager` as services.
+The Auth module is active only when the application has a `config/auth.php`. Core then
+registers `AuthConfig` and `AuthManager` as services and adds the Auth migrations. Every
+option has a default, so the file can return an empty array; there is no secret:
 
-The module supports credential verification, access and refresh JWTs, refresh-token
-rotation, logout, and cookie attachment. Refresh-token persistence uses the configured
-query builder and table names. The supplied Auth migrations are included only when the
-configuration opts into the standard schema.
+```php
+return [
+    'redirect_guest_to' => '/login',
+    'redirect_authenticated_to' => '/',
+    'cookies' => [
+        'login' => 'login_token',
+        'secure' => true,
+        'same_site' => 'Lax',
+    ],
+    'login' => [
+        'idle_seconds' => 7 * 86400,
+        'max_seconds' => 30 * 86400,
+    ],
+    'password' => [
+        'min_length' => 12,
+    ],
+    'attempts' => [
+        'per_email' => 5, // per email and IP
+        'per_ip' => 50,
+        'window' => 900,  // seconds
+    ],
+];
+```
+
+Without the file, a route with `AuthMiddleware` or `GuestMiddleware` throws
+`AuthNotConfiguredException`.
+
+A login is a row in the `logins` table, identified by a random token in one cookie. The
+database stores only the hash of the token, and deleting the row ends the login from the
+next request on. A login expires after `idle_seconds` without use and after `max_seconds`
+at most. Both are integers, `idle_seconds` is at least 600 (the last use is recorded at most
+every 5 minutes) and not greater than `max_seconds`; otherwise the application does not
+start. A new `idle_seconds` also applies to existing logins, a new `max_seconds` only to new
+ones. All its dates are in UTC, whatever the time zone of PHP or of the database.
+
+| `AuthManager` method | Purpose |
+| --- | --- |
+| `attempt($request, $response, $email, $password)` | Checks the credentials and creates a login; throws `InvalidCredentialsException` or `TooManyAttemptsException`. |
+| `register($name, $email, $password)` | Creates a user, without a login, and returns its principal; throws an `HttpException` 422 with a message for the visitor. |
+| `login($principal, $request, $response)` | Creates a login for a user the application already verified, such as after a registration. |
+| `authenticate($request)` | Returns the `AuthenticatedPrincipal` of the request, or `null`. |
+| `logout($request, $response)` | Ends the login of the request and clears its cookie. |
+| `changePassword($request, $current, $new)` | Changes the password of the request's user, keeps the login of the request and ends the others. |
+| `logoutOthers($request)` | Ends the other logins of the request's user. |
+| `logoutEverywhere($userId)` | Ends all the logins of a user. |
+
+`changePassword()` changes the password and ends the other logins in one transaction, so
+both happen or neither does. It throws `InvalidPasswordException` (422) when the new password
+does not satisfy the rule below, `InvalidCredentialsException` when the current one is wrong
+and `TooManyAttemptsException` above the limit, which it shares with `attempt()`. Of two
+changes at the same time, the second is refused with `InvalidCredentialsException`, because
+its current password is no longer the current one, and its login ends if it is another one.
+In the same way, someone entering with the old password during a change is either refused
+or has the login ended by it. `changePassword()` and `logoutOthers()` throw an
+`AuthenticationException` (401) when the request has no valid login.
+
+A new password needs at least `password.min_length` characters, an integer from 1 to 72,
+and at most 72 bytes, because bcrypt ignores the rest; there is no rule about its composition.
+Without `mbstring`, the minimum counts bytes. `PasswordRule::check()` applies the same limits
+elsewhere. Passwords that already exist are not checked against the rule.
+
+An email that already has an account is recognized by the unique index of `users`, so
+simultaneous registrations are safe. `register()` fills only the columns of the module: the ones
+an application adds must be nullable or have a default, and a violation of another unique index
+is also reported as a repeated email.
+
+`AuthMiddleware` puts the user in the `auth_user`, `auth_user_id` and `auth_email` request
+attributes. Without a valid login it redirects clients that accept HTML and answers 401 in
+JSON to the others, without clearing the cookie: a late response to an old token would delete
+the cookie of a newer login. `GuestMiddleware` redirects users who already have a login. Only routes
+with one of these middlewares query the database for the login.
+
+Password checks are limited to 5 failures per email and IP and 50 per IP in 15 minutes.
+Above that the password is not checked: `TooManyAttemptsException` answers 429 with
+`Retry-After`, and a form returns to its page with a message that says how long to wait.
+Entering clears the failures of the email and IP. The `attempts` options change the limits;
+all of them are integers above zero.
+
+Every spelling of an email that the database matches to the same account, such as one without
+accents in MySQL, shares one limit. An IPv6 client is counted by its /64 prefix, because it
+usually owns all those addresses; an IPv4-mapped IPv6 address counts as its IPv4.
+`Request::getClientIp()` still returns the full address.
+
+The `login_attempts` table stores the SHA-256 of the email with the IP (or prefix), and of the
+IP alone, and later attempts delete the expired rows. The hashes are not anonymous: someone
+with the table can find an IPv4 address by trying them all. Do not call `attempt()` or
+`changePassword()` inside a transaction: parallel attempts would not see it, and a rollback
+would forget it. Behind a proxy, the limits depend on
+[what the server provides](#what-the-server-must-provide). To show the message in another
+language, catch the exception and throw a new one with the same `retryAfter`; `minutes()` has
+the wait rounded up.
+
+A wrong password costs the same work for an unknown email and for an account with a bcrypt hash of
+the current cost or a lower one, so the response time does not tell whether the account exists.
+The first entry updates a hash of a lower cost.
+
+The tables are always `users`, `logins` and `login_attempts`. The migrations use a `users` table that
+already exists if it has `id`, `name`, `email` and `password_hash`, and never delete it: a rollback
+leaves it with the accounts. They stop before any change when it lacks one of these columns, or
+when another table with the name of `logins`, `login_attempts` or the `refresh_tokens` of 1.x is
+not theirs. An application adds columns to `users` with its own migrations. Run the migrations before
+the first login: without `login_attempts`, every password check is a 500.
+
+To come from 1.x, follow [Upgrading to 2.0: Security](05-upgrading-security-2.0.md).
 
 ## CSRF
 
-`CsrfManager` is registered as a singleton and stores its token through
-`Atria\Http\Session`, which starts the session only when a token is read or written.
-Views use it to produce escaped CSRF tokens,
-and `CsrfMiddleware` validates protected requests. Keep token generation and validation
-inside this module instead of duplicating session-token handling in controllers.
+The router refuses requests that change state (any method except GET, HEAD and OPTIONS)
+when they come from another site. Routes and forms need no configuration, and there is no
+token. After the route matches and before its middleware:
+
+1. With `Sec-Fetch-Site`, only `same-origin` and `none` are accepted. Another subdomain of
+   the same site is refused too.
+2. Otherwise, with `Origin`, its host and port must be those of the request. Behind a proxy,
+   the application must receive the public `Host` and know whether the connection was HTTPS
+   (`X-Forwarded-Proto`), or this check refuses its own forms.
+3. Without both headers, the request is accepted: it does not come from a current browser.
+
+A refusal is a JSON 403. It runs no middleware or controller, starts no session and does
+not redirect.
+
+A route that other sites must call, such as a webhook, opts out with `csrf: false` in
+`post()`, `put()` or `delete()`. It must not trust the visitor's cookies:
+
+```php
+$router->post('/webhooks/payment', [WebhookController::class, 'payment'], csrf: false);
+```
+
+`GET` routes are never checked, so they must not change state.
 
 ## Views
 
 `ViewManager` renders PHP views, layouts, sections, and components. It is scoped because
-rendering state is request-specific. It also exposes helpers for escaping and CSRF tokens.
+rendering state is request-specific. It also exposes a helper for escaping.
 
 The default front end is PHP templates, plain CSS, and native ES modules, with no build
 step and no Node. Put the files in the application's `public/assets/` and link them from
@@ -245,6 +414,19 @@ or a valid manifest fixture explicitly.
 `config/mercure.php`. `Response` can receive the manager from the router to support
 Mercure response behavior. Transport failures use the module's dedicated exception.
 
+When Mercure is enabled, `subscribe_jwt_key` must have at least 32 bytes and must not contain
+`CHANGE-ME`; otherwise the HTTP application does not start. `atria key:generate` prints a valid
+key, and the CLI runs without one. The hub's publisher key never reaches the Core: the
+application that configures the hub must check it.
+
+`$response->mercureAuthorization($topics)` gives the browser a cookie with a token for the hub, valid
+for `subscribe_jwt_ttl` seconds. The hub checks only that token, not the login. When the user leaves,
+call `$response->clearMercureAuthorization()`, because `AuthManager::logout()` knows nothing of
+Mercure. This removes the cookie from that browser, but a token already issued cannot be revoked:
+a copy of it, or a device whose login was ended by a password change, `logoutOthers()` or
+`logoutEverywhere()`, can receive the messages of its topics until the token expires. A shorter
+`subscribe_jwt_ttl` reduces that time, and pages must then renew the cookie more often.
+
 ## CLI
 
 `bin/atria` runs commands through `Atria\Cli\CommandRunner`. Composer installs it as
@@ -265,10 +447,10 @@ may also ship their own short script, like Atria's `./atria`, that requires
 | --- | --- |
 | `list` (default) | Commands grouped by prefix |
 | `migrate:run` | Run pending migrations; Ctrl+C stops after the current one |
-| `migrate:rollback [--steps=N] [--all]` | Roll back the last batches |
+| `migrate:rollback [--steps=N] [--all]` | Roll back the last batches, without confirmation; deletes their tables and data, except `users` |
 | `migrate:status` | Table of migrations, batches and Ran/Pending |
-| `migrate:fresh [--force]` | Drop every table and migrate again; asks for confirmation, and without a terminal (or with `-n`) runs only with `--force` |
-| `key:generate` | Print a new `APP_KEY` (only the key goes to stdout) |
+| `migrate:fresh [--force]` | Drop every table of the database, also those that no migration created, and migrate again; asks for confirmation, and without a terminal (or with `-n`) runs only with `--force` |
+| `key:generate` | Print a new random key, such as the Mercure ones (only the key goes to stdout) |
 | `tls:trust [--address=URL]` | Save the root certificate of Caddy's local CA and print how to trust it |
 
 Every command accepts `-h/--help`, `-v/--verbose` (stack traces), `-n/--no-interaction`,
@@ -334,6 +516,12 @@ The CLI uses PHP extensions only when present, and works without them:
 
 Colors are used only when stdout is a terminal (`stream_isatty()`) and `NO_COLOR` is
 unset; prompts are skipped (defaults used) when STDIN is not a terminal.
+
+Rolling back a migration that creates a table drops the table with its rows, even if it existed
+before: `create()` does nothing when the table exists, but the migration is recorded all the same.
+The Auth migrations are the exception: they never delete `users`, so a column that the application
+added stays too, unless its own migration removes it. Check the batches in `migrate:status` and make
+a backup first. To start from an empty database, use `migrate:fresh`.
 
 Migrations behind the commands: `Migrator::run()` and `rollback()` accept a progress
 callback and a stop check and return the migrations they handled; `status()` lists every

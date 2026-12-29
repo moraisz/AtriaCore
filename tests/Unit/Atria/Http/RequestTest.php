@@ -285,3 +285,24 @@ test('isSecure detects secure requests behind a proxy', function () {
 
     expect($request->isSecure())->toBeTrue();
 });
+
+test('getClientIp returns the address the server resolved and ignores forwarded headers', function () {
+    $original = $_SERVER;
+
+    try {
+        $_SERVER = [
+            'REMOTE_ADDR' => '203.0.113.7',
+            'HTTP_X_FORWARDED_FOR' => '198.51.100.1',
+            'HTTP_FORWARDED' => 'for=198.51.100.1',
+            'HTTP_CLIENT_IP' => '198.51.100.1',
+        ];
+
+        expect(Request::createFromGlobals()->getClientIp())->toBe('203.0.113.7');
+
+        unset($_SERVER['REMOTE_ADDR']);
+
+        expect(Request::createFromGlobals()->getClientIp())->toBe('');
+    } finally {
+        $_SERVER = $original;
+    }
+});

@@ -21,7 +21,7 @@ function responseMercureManager(array $overrides = []): MercureManager
     return new MercureManager(new MercureConfig(
         $overrides['enabled'] ?? true,
         $overrides['hub_url'] ?? '/.well-known/mercure',
-        $overrides['subscribe_jwt_key'] ?? 'subscriber-secret',
+        $overrides['subscribe_jwt_key'] ?? 'subscriber-secret-of-at-least-32-bytes',
         $overrides['subscribe_jwt_ttl'] ?? 3600,
         $overrides['authorization_cookie_domain'] ?? '',
     ));
@@ -169,6 +169,30 @@ test('mercureAuthorization marks relative hub cookies as secure on https request
 
     expect($response->getCookies())->toHaveCount(1)
         ->and($response->getCookies()[0])->toContain('Secure');
+});
+
+test('clearMercureAuthorization expires the cookie with the attributes it was set with', function () {
+    $response = new Response()->setMercureManager(responseMercureManager([
+        'hub_url' => 'https://hub.example.com/.well-known/mercure',
+        'authorization_cookie_domain' => '.example.com',
+    ]));
+
+    $response->mercureAuthorization('users/1')->clearMercureAuthorization();
+
+    [$set, $cleared] = array_map(
+        static fn(string $cookie): string => (string) preg_replace('/^(mercureAuthorization=)[^;]*; Expires=[^;]*/', '$1', $cookie),
+        $response->getCookies(),
+    );
+    expect($response->getCookies()[1])->toStartWith('mercureAuthorization=; Expires=Thu, 01 Jan 1970')
+        ->and($cleared)->toBe($set)
+        ->and($set)->toBe('mercureAuthorization=; Path=/.well-known/mercure; Domain=.example.com; Secure; HttpOnly; SameSite=Strict');
+});
+
+test('clearMercureAuthorization does nothing without Mercure', function () {
+    $disabled = new MercureManager(new MercureConfig(false, '', '', 3600, ''));
+
+    expect(new Response()->clearMercureAuthorization()->getCookies())->toBe([])
+        ->and(new Response()->setMercureManager($disabled)->clearMercureAuthorization()->getCookies())->toBe([]);
 });
 
 test('mercureAuthorization keeps relative hub cookies insecure on http requests', function () {

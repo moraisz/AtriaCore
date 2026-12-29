@@ -57,6 +57,12 @@ abstract class SchemaGrammar
     abstract public function compileListTables(): string;
 
     /**
+     * Query with one `name` column listing the columns of the table bound to its only
+     * placeholder, as an unqualified name in another statement would find it.
+     */
+    abstract public function compileListColumns(): string;
+
+    /**
      * Statements that drop the given tables regardless of foreign keys between them.
      *
      * @param list<string> $tables

@@ -245,7 +245,17 @@ class Request
 
     public function isSecure(): bool
     {
-        $https = $this->server['HTTPS'] ?? null;
+        return self::isSecureConnection($this->server);
+    }
+
+    /**
+     * Whether these server variables, as in $_SERVER, describe an HTTPS request.
+     *
+     * @param array<mixed> $server
+     */
+    public static function isSecureConnection(array $server): bool
+    {
+        $https = $server['HTTPS'] ?? null;
 
         if ($https === '1') {
             return true;
@@ -255,19 +265,19 @@ class Request
             return true;
         }
 
-        $requestScheme = $this->server['REQUEST_SCHEME'] ?? null;
+        $requestScheme = $server['REQUEST_SCHEME'] ?? null;
 
         if (is_string($requestScheme) && strtolower($requestScheme) === 'https') {
             return true;
         }
 
-        $forwardedProto = $this->server['HTTP_X_FORWARDED_PROTO'] ?? null;
+        $forwardedProto = $server['HTTP_X_FORWARDED_PROTO'] ?? null;
 
         if (is_string($forwardedProto) && strtolower(trim(explode(',', $forwardedProto)[0])) === 'https') {
             return true;
         }
 
-        $serverPort = $this->server['SERVER_PORT'] ?? null;
+        $serverPort = $server['SERVER_PORT'] ?? null;
 
         return $serverPort === '443' || $serverPort === 443;
     }
@@ -294,6 +304,17 @@ class Request
         $protocol = $this->server['SERVER_PROTOCOL'] ?? null;
 
         return is_string($protocol) ? $protocol : '';
+    }
+
+    /**
+     * The IP address of the client, or an empty string outside an HTTP request. The
+     * server resolves it, also behind a trusted proxy: forwarded headers are not read.
+     */
+    public function getClientIp(): string
+    {
+        $address = $this->server['REMOTE_ADDR'] ?? null;
+
+        return is_string($address) ? $address : '';
     }
 
     private function valueAsInt(mixed $value, ?int $default, ?int $min): ?int

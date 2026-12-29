@@ -2,150 +2,285 @@
 
 declare(strict_types=1);
 
-use Atria\Database\Contracts\QueryBuilder;
-use Atria\Modules\Auth\AuthConfig;
-use Atria\Modules\Auth\AuthManager;
-use Atria\Modules\Auth\Exceptions\InvalidCredentialsException;
-use Atria\Modules\Auth\Exceptions\InvalidRefreshTokenException;
-use Atria\Modules\Auth\Exceptions\RefreshTokenExpiredException;
-use Atria\Modules\Auth\Services\AuthTokenService;
-use Atria\Modules\Auth\Data\AuthenticatedPrincipal;
-use Atria\Database\QueryBuilders\PgSqlQueryBuilder;
+use Atria\Database\Exceptions\QueryException;
 use Atria\Http\Response;
+use Atria\Modules\Auth\AuthConfig;
+use Atria\Modules\Auth\Data\AuthenticatedPrincipal;
+use Atria\Modules\Auth\Exceptions\InvalidCredentialsException;
+use Atria\Modules\Auth\PasswordHasher;
 
-function coreAuthConfig(): AuthConfig
-{
-    return new AuthConfig(
-        driver: 'standard',
-        secret: 'test-secret',
-        accessTtl: 300,
-        refreshTtl: 86400,
-        accessCookie: 'access_token',
-        refreshCookie: 'refresh_token',
-        cookieSecure: true,
-        cookieSameSite: 'Strict',
-        redirectGuestTo: '/login',
-        redirectAuthenticatedTo: '/',
-        usersTable: 'users',
-        refreshTokensTable: 'refresh_tokens',
-    );
-}
+const AUTH_MINUTE = 60;
+const AUTH_DAY = 86400;
 
-function coreAuthManager(?MockDatabaseConnection $connection = null): array
-{
-    $connection ??= new MockDatabaseConnection();
-
-    return [
-        'connection' => $connection,
-        'manager' => new AuthManager(
-            static fn(): QueryBuilder => new PgSqlQueryBuilder($connection),
-            new AuthTokenService('test-secret'),
-            coreAuthConfig(),
-        ),
-    ];
-}
-
-test('attempt issues a token pair and stores the refresh hash', function () {
-    $connection = new MockDatabaseConnection();
-    $connection->setReturnRows([[
-        'id' => 42,
-        'name' => 'John',
-        'email' => 'john@test.com',
-        'password_hash' => password_hash('secret', PASSWORD_BCRYPT),
-    ]]);
-
-    $manager = coreAuthManager($connection)['manager'];
-    $result = $manager->attempt('john@test.com', 'secret', 'curl');
-
-    expect($result['user'])->toEqual(new AuthenticatedPrincipal(42, 'john@test.com', 'John'));
-    expect($result['access_token'])->toBeString();
-    expect($result['refresh_token'])->toBeString();
-    expect($connection->executedQueries)->toHaveCount(2);
-    expect($connection->executedQueries[0])->toBe('SELECT id, name, email, password_hash FROM users WHERE email = ? LIMIT 1');
-    expect($connection->executedQueries[1])->toContain('INSERT INTO refresh_tokens');
-    expect($connection->executedBindings[0])->toBe(['john@test.com']);
-    expect($connection->executedBindings[1][0])->toBe(42);
-    expect($connection->executedBindings[1][2])->toBe('curl');
-});
-
-test('attempt throws when credentials are invalid', function () {
-    $manager = coreAuthManager(new MockDatabaseConnection())['manager'];
-
-    $manager->attempt('john@test.com', 'wrong');
-})->throws(InvalidCredentialsException::class, 'Invalid credentials.');
-
-test('issuePairForUser stores refresh token metadata for a known user', function () {
-    $connection = new MockDatabaseConnection();
-    $manager = coreAuthManager($connection)['manager'];
-    $tokens = $manager->issuePairForUser(new AuthenticatedPrincipal(7, 'user@test.com', 'User'), 'browser');
-
-    expect($tokens['refresh_token_hash'])->toBeString();
-    expect($connection->executedQueries)->toHaveCount(1);
-    expect($connection->executedQueries[0])->toContain('INSERT INTO refresh_tokens');
-    expect($connection->executedBindings[0][0])->toBe(7);
-    expect($connection->executedBindings[0][2])->toBe('browser');
-});
-
-test('refresh rotates atomically and preserves absolute expiration', function () {
-    $connection = new MockDatabaseConnection();
-    $connection->setReturnRows([['user_id' => 7]]);
-    $manager = coreAuthManager($connection)['manager'];
-    $sessionExpiresAt = time() + 1200;
-    $pair = $manager->issuePairForUser(new AuthenticatedPrincipal(7, 'user@test.com'), 'browser', $sessionExpiresAt);
-
-    $rotated = $manager->refresh($pair['refresh_token'], 'curl');
-
-    expect($rotated['access_token'])->toBeString();
-    expect($rotated['refresh_token'])->toBeString();
-    expect($connection->executedQueries[1])->toBe(
-        'UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND token_hash = ? AND revoked_at IS NULL AND expires_at > ?',
-    );
-    expect($connection->executedBindings[1][1])->toBe(7);
-    expect($connection->executedQueries[2])->toStartWith('INSERT INTO refresh_tokens');
-    expect($connection->executedBindings[2][2])->toBe('curl');
-    expect($connection->executedBindings[2][3])->toBe(date('Y-m-d H:i:s', $sessionExpiresAt));
-    expect($connection->inTransaction())->toBeFalse();
-});
-
-test('refresh throws when the token was revoked or replayed', function () {
-    $connection = new MockDatabaseConnection();
-    $manager = coreAuthManager($connection)['manager'];
-    $pair = $manager->issuePairForUser(new AuthenticatedPrincipal(7, 'user@test.com'));
-
-    try {
-        $manager->refresh($pair['refresh_token']);
-    } finally {
-        expect($connection->executedQueries)->toHaveCount(2);
-        expect($connection->inTransaction())->toBeFalse();
-    }
-})->throws(InvalidRefreshTokenException::class, 'Refresh token not found or revoked');
-
-test('refresh throws on expired token', function () {
-    $manager = coreAuthManager(new MockDatabaseConnection())['manager'];
-    $pair = $manager->issuePairForUser(new AuthenticatedPrincipal(7, 'user@test.com'), refreshExpiresAt: time() - 1);
-
-    $manager->refresh($pair['refresh_token']);
-})->throws(RefreshTokenExpiredException::class, 'Refresh token expired');
-
-test('logout revokes the active refresh token and clearCookies expires both cookies', function () {
-    $connection = new MockDatabaseConnection();
-    $manager = coreAuthManager($connection)['manager'];
-    $pair = $manager->issuePairForUser(new AuthenticatedPrincipal(7, 'user@test.com'));
+test('entering with the right password authenticates the next requests', function () {
+    $auth = new AuthFixture();
+    $userId = $auth->addUser();
     $response = new Response();
 
-    $manager->logout($pair['refresh_token']);
-    $manager->clearCookies($response);
+    $user = $auth->manager->attempt(AuthFixture::request(), $response, 'ana@example.com', 'secret');
+    $request = AuthFixture::request(['login_token' => AuthFixture::token($response)]);
 
-    expect($connection->executedQueries[1])->toContain('UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND token_hash = ?');
-    expect($response->getCookies())->toHaveCount(2);
-    expect(implode(' ', $response->getCookies()))->toContain('access_token=')->toContain('refresh_token=');
+    expect($user)->toEqual(new AuthenticatedPrincipal($userId, 'ana@example.com', 'Ana'))
+        ->and($auth->manager->authenticate($request))->toEqual($user);
 });
 
-test('logout ignores invalid refresh tokens', function () {
-    $connection = new MockDatabaseConnection();
-    $manager = coreAuthManager($connection)['manager'];
+test('the cookie lasts as long as the login can and is out of reach of scripts and other sites', function () {
+    $auth = new AuthFixture();
+    $auth->now = gmmktime(12, 0, 0, 1, 1, 2027);
+    $auth->addUser();
+    $response = new Response();
 
-    $manager->logout('invalid-token');
+    $auth->manager->attempt(AuthFixture::request(), $response, 'ana@example.com', 'secret');
 
-    expect($connection->executedQueries)->toBe([]);
+    expect($response->getCookies())->toHaveCount(1)
+        ->and($response->getCookies()[0])
+        ->toMatch('/^login_token=[0-9a-f]{64}; Expires=Sun, 31 Jan 2027 12:00:00 GMT; Path=\/; Secure; HttpOnly; SameSite=Lax$/');
+});
+
+test('the database stores only the hash of the token', function () {
+    $auth = new AuthFixture();
+    $auth->addUser();
+
+    $token = $auth->enter();
+    $row = $auth->query()->select(['*'])->from('logins')->first();
+
+    expect($row['token_hash'] ?? null)->toBe(hash('sha256', $token))
+        ->and($row)->not->toContain($token);
+});
+
+test('wrong credentials are refused without creating a login', function (string $email, string $password) {
+    $auth = new AuthFixture();
+    $auth->addUser();
+    $response = new Response();
+
+    expect(fn() => $auth->manager->attempt(AuthFixture::request(), $response, $email, $password))
+        ->toThrow(InvalidCredentialsException::class, 'Invalid credentials.');
+    expect($response->getCookies())->toBe([])
+        ->and($auth->query()->select(['id'])->from('logins')->exists())->toBeFalse();
+})->with([
+    'wrong password' => ['ana@example.com', 'wrong'],
+    'unknown email' => ['bob@example.com', 'secret'],
+]);
+
+test('a login that is not committed sends no cookie', function () {
+    $auth = new AuthFixture();
+    $auth->addUser();
+    // A deferred foreign key is only checked by the COMMIT
+    $auth->query()->statement('CREATE TABLE audit (login_id INTEGER REFERENCES users(id) DEFERRABLE INITIALLY DEFERRED)');
+    $auth->query()->statement('CREATE TRIGGER audit AFTER INSERT ON logins BEGIN INSERT INTO audit VALUES (-1); END');
+    $response = new Response();
+
+    expect(fn() => $auth->manager->attempt(AuthFixture::request(), $response, 'ana@example.com', 'secret'))
+        ->toThrow(QueryException::class)
+        ->and($response->getCookies())->toBe([]);
+});
+
+test('a wrong password costs the same work for an unknown email and for an account of any cost', function (?string $storedHash) {
+    $hasher = new class extends PasswordHasher {
+        public int $rounds = 0;
+
+        public function verify(string $password, string $hash): bool
+        {
+            // The first field of a bcrypt hash after its version is the base-2 logarithm of its rounds
+            $this->rounds += 2 ** (int) explode('$', $hash)[2];
+
+            return parent::verify($password, $hash);
+        }
+    };
+    $auth = new AuthFixture($hasher);
+    if ($storedHash !== null) {
+        $auth->query()->insertInto('users', ['email', 'password_hash'])->values(['ana@example.com', $storedHash])->execute();
+    }
+
+    expect(fn() => $auth->enter(password: 'wrong'))->toThrow(InvalidCredentialsException::class)
+        ->and($hasher->rounds)->toBe(4096)
+        // What new passwords cost
+        ->and(password_get_info(password_hash('secret', PASSWORD_DEFAULT))['options'])->toBe(['cost' => 12]);
+})->with([
+    'unknown email' => [null],
+    'cost 4' => [password_hash('secret', PASSWORD_BCRYPT, ['cost' => 4])],
+    'cost 10' => [password_hash('secret', PASSWORD_BCRYPT, ['cost' => 10])],
+    'cost 10, written by another language' => [str_replace('$2y$', '$2b$', password_hash('secret', PASSWORD_BCRYPT, ['cost' => 10]))],
+    'cost 12' => [password_hash('secret', PASSWORD_BCRYPT, ['cost' => 12])],
+]);
+
+test('entering updates an old password hash', function () {
+    $auth = new AuthFixture();
+    $auth->addUser(options: ['cost' => 4]);
+
+    $auth->enter();
+    $hash = $auth->query()->select(['password_hash'])->from('users')->first()['password_hash'] ?? '';
+
+    expect(password_needs_rehash($hash, PASSWORD_DEFAULT))->toBeFalse()
+        ->and($auth->enter())->not->toBe('');
+});
+
+test('the same cookie keeps working in parallel requests', function () {
+    $auth = new AuthFixture();
+    $userId = $auth->addUser();
+    $token = $auth->enter();
+    $auth->now += AUTH_DAY;
+
+    expect([$auth->userIdFor($token), $auth->userIdFor($token), $auth->userIdFor($token)])
+        ->toBe([$userId, $userId, $userId]);
+});
+
+test('each entry has its own token, and leaving ends only that login', function () {
+    $auth = new AuthFixture();
+    $userId = $auth->addUser();
+    $phone = $auth->enter();
+    $laptop = $auth->enter();
+    $response = new Response();
+
+    $auth->manager->logout(AuthFixture::request(['login_token' => $phone]), $response);
+
+    expect($laptop)->not->toBe($phone)
+        ->and($auth->userIdFor($phone))->toBeNull()
+        ->and($auth->userIdFor($laptop))->toBe($userId)
+        ->and($response->getCookies()[0])->toStartWith('login_token=; Expires=')
+        ->and($response->getCookies()[0])->toContain('Secure; HttpOnly; SameSite=Lax');
+});
+
+test('the login of a deleted user is refused', function () {
+    $auth = new AuthFixture();
+    $userId = $auth->addUser();
+    $token = $auth->enter();
+
+    $auth->query()->deleteFrom('users')->where('id', '=', $userId)->execute();
+
+    expect($auth->userIdFor($token))->toBeNull();
+});
+
+test('an unknown token is refused', function (string $token) {
+    $auth = new AuthFixture();
+    $auth->addUser();
+    $auth->enter();
+
+    expect($auth->userIdFor($token))->toBeNull();
+})->with(['', 'forged', str_repeat('0', 64)]);
+
+test('a login ends after 7 days without use', function () {
+    $auth = new AuthFixture();
+    $userId = $auth->addUser();
+    $used = $auth->enter();
+    $unused = $auth->enter();
+
+    $auth->now += 7 * AUTH_DAY - 1;
+    expect($auth->userIdFor($used))->toBe($userId);
+
+    $auth->now += 1;
+    expect($auth->userIdFor($unused))->toBeNull()
+        ->and($auth->userIdFor($used))->toBe($userId);
+});
+
+test('a login in use ends after 30 days', function () {
+    $auth = new AuthFixture();
+    $userId = $auth->addUser();
+    $token = $auth->enter();
+
+    for ($day = 1; $day < 30; $day++) {
+        $auth->now += AUTH_DAY;
+        expect($auth->userIdFor($token))->toBe($userId);
+    }
+
+    $auth->now += AUTH_DAY - 1;
+    expect($auth->userIdFor($token))->toBe($userId);
+
+    $auth->now += 1;
+    expect($auth->userIdFor($token))->toBeNull();
+});
+
+test('the last use is written at most once every 5 minutes', function () {
+    $auth = new AuthFixture();
+    $auth->addUser();
+    $token = $auth->enter();
+    $lastUse = function () use ($auth, $token): mixed {
+        $auth->userIdFor($token);
+
+        return $auth->query()->select(['last_used_at'])->from('logins')->first()['last_used_at'] ?? null;
+    };
+    $entered = $lastUse();
+
+    $auth->now += 5 * AUTH_MINUTE - 1;
+    expect($lastUse())->toBe($entered);
+
+    $auth->now += 1;
+    $updated = $lastUse();
+    expect($updated)->toBe(gmdate('Y-m-d H:i:s', $auth->now));
+
+    $auth->now += 5 * AUTH_MINUTE - 1;
+    expect($lastUse())->toBe($updated);
+});
+
+test('the validity does not depend on the PHP time zone', function (string $entry, string $use) {
+    $auth = new AuthFixture();
+    $userId = $auth->addUser();
+    $default = date_default_timezone_get();
+
+    try {
+        date_default_timezone_set($entry);
+        $token = $auth->enter();
+
+        date_default_timezone_set($use);
+        $auth->now += 7 * AUTH_DAY - 1;
+        $other = $auth->enter();
+        expect($auth->userIdFor($token))->toBe($userId);
+
+        $auth->now += 7 * AUTH_DAY;
+        expect($auth->userIdFor($token))->toBeNull()
+            ->and($auth->userIdFor($other))->toBeNull();
+    } finally {
+        date_default_timezone_set($default);
+    }
+})->with([
+    'to the west' => ['Pacific/Kiritimati', 'Pacific/Pago_Pago'],
+    'to the east' => ['Pacific/Pago_Pago', 'Pacific/Kiritimati'],
+]);
+
+test('the login limits come from the configuration', function () {
+    $auth = new AuthFixture(config: new AuthConfig(loginIdleSeconds: 3600, loginMaxSeconds: 5400));
+    $auth->now = gmmktime(12, 0, 0, 1, 1, 2027);
+    $userId = $auth->addUser();
+    $response = new Response();
+    $auth->manager->attempt(AuthFixture::request(), $response, 'ana@example.com', 'secret');
+    $token = AuthFixture::token($response);
+
+    expect($response->getCookies()[0])->toContain('Expires=Fri, 01 Jan 2027 13:30:00 GMT');
+
+    $unused = $auth->enter();
+    $auth->now += 3599;
+    expect($auth->userIdFor($token))->toBe($userId);
+
+    $auth->now += 1;
+    expect($auth->userIdFor($unused))->toBeNull()
+        ->and($auth->userIdFor($token))->toBe($userId);
+
+    $auth->now += 1800;
+    expect($auth->userIdFor($token))->toBeNull();
+});
+
+test('entering deletes the expired logins of that user only', function () {
+    $auth = new AuthFixture();
+    $ana = $auth->addUser();
+    $bob = $auth->addUser('bob@example.com');
+    $auth->enter();
+    $auth->enter('bob@example.com');
+
+    $auth->now += 7 * AUTH_DAY;
+    $current = $auth->enter();
+    $auth->enter();
+
+    $owners = array_column($auth->query()->select(['user_id'])->from('logins')->orderBy('id')->execute(), 'user_id');
+    expect(array_map(intval(...), $owners))->toBe([$bob, $ana, $ana])
+        ->and($auth->userIdFor($current))->toBe($ana);
+});
+
+test('login creates a login for a user the application already verified', function () {
+    $auth = new AuthFixture();
+    $userId = $auth->addUser();
+    $response = new Response();
+
+    $auth->manager->login(new AuthenticatedPrincipal($userId, 'ana@example.com', 'Ana'), AuthFixture::request(), $response);
+
+    expect($auth->userIdFor(AuthFixture::token($response)))->toBe($userId);
 });

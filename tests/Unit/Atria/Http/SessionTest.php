@@ -11,7 +11,17 @@ beforeEach(function () {
     $this->originalIni = [
         'session.save_path' => (string) ini_get('session.save_path'),
         'session.use_cookies' => (string) ini_get('session.use_cookies'),
+        'session.use_strict_mode' => (string) ini_get('session.use_strict_mode'),
+        'session.cookie_httponly' => (string) ini_get('session.cookie_httponly'),
+        'session.cookie_secure' => (string) ini_get('session.cookie_secure'),
+        'session.cookie_samesite' => (string) ini_get('session.cookie_samesite'),
     ];
+    $this->originalServer = $_SERVER;
+    // PHP's own defaults, as without a php.ini
+    ini_set('session.use_strict_mode', '0');
+    ini_set('session.cookie_httponly', '0');
+    ini_set('session.cookie_secure', '0');
+    ini_set('session.cookie_samesite', '');
     $this->savePath = sys_get_temp_dir() . '/atria-session-' . bin2hex(random_bytes(4));
     mkdir($this->savePath);
     ini_set('session.save_path', $this->savePath);
@@ -24,6 +34,7 @@ afterEach(function () {
     new Session()->close();
     $_COOKIE = [];
     session_id('');
+    $_SERVER = $this->originalServer;
 
     foreach ($this->originalIni as $key => $value) {
         ini_set($key, $value);
@@ -142,4 +153,69 @@ test('without cookie-based sessions a read uses the id set elsewhere', function 
     session_id($id);
 
     expect(new Session()->get('user'))->toBe('ana');
+});
+
+test('without a php.ini the session cookie is HttpOnly and SameSite=Lax', function () {
+    new Session()->put('user', 'ana');
+
+    expect(session_get_cookie_params())->toMatchArray(['httponly' => true, 'samesite' => 'Lax', 'secure' => false]);
+});
+
+test('the session cookie is Secure only in the requests that arrive over HTTPS', function () {
+    // The same process answers all of them, as a worker does.
+    foreach (['on' => true, 'off' => false] as $https => $secure) {
+        $_SERVER['HTTPS'] = $https;
+        $session = new Session();
+        $session->put('user', 'ana');
+
+        expect(session_get_cookie_params()['secure'])->toBe($secure);
+        $session->close();
+    }
+});
+
+test('a stricter php.ini is respected', function () {
+    ini_set('session.cookie_secure', '1');
+    ini_set('session.cookie_samesite', 'Strict');
+
+    new Session()->put('user', 'ana');
+
+    expect(session_get_cookie_params())->toMatchArray(['httponly' => true, 'samesite' => 'Strict', 'secure' => true]);
+});
+
+test('a session id that the server did not create is not accepted', function () {
+    $id = str_repeat('a', 32);
+    $_COOKIE[session_name()] = $id;
+    session_id($id);
+
+    new Session()->put('user', 'ana');
+
+    expect(session_id())->not->toBe($id)
+        ->and(sessionFiles($this->savePath))->toHaveCount(1);
+});
+
+test('reads with the cookie of a missing session create no session', function (string $id) {
+    $_COOKIE[session_name()] = $id;
+    session_id('');
+    $session = new Session();
+
+    expect($session->get('user', 'guest'))->toBe('guest')
+        ->and($session->pull('error'))->toBeNull()
+        ->and(session_id())->toBe('')
+        ->and(sessionFiles($this->savePath))->toBe([]);
+})->with(['expired' => str_repeat('a', 32), 'invalid' => '../../etc/passwd']);
+
+test('reads find sessions stored in nested directories', function () {
+    foreach (str_split('0123456789abcdefghijklmnopqrstuvwxyz') as $directory) {
+        mkdir($this->savePath . '/' . $directory);
+    }
+    ini_set('session.save_path', '1;0600;' . $this->savePath);
+
+    returningVisitor(['user' => 'ana']);
+
+    expect(new Session()->get('user'))->toBe('ana');
+
+    foreach (glob($this->savePath . '/*', GLOB_ONLYDIR) ?: [] as $directory) {
+        array_map(unlink(...), glob($directory . '/*') ?: []);
+        rmdir($directory);
+    }
 });

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Atria\Modules\Mercure;
 
-use Atria\Modules\Auth\JWT;
 use Atria\Http\Request;
 
 final class MercureManager
@@ -12,6 +11,11 @@ final class MercureManager
     public function __construct(
         private readonly MercureConfig $config,
     ) {}
+
+    public function isEnabled(): bool
+    {
+        return $this->config->enabled;
+    }
 
     public function hubUrl(): string
     {

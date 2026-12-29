@@ -12,8 +12,8 @@ $app->run();
 
 `App::run()` creates a `Container` and `Router`, then asks `Config` to configure them.
 The configuration loader reads application-owned PHP files for the container, database,
-FrankenPHP, Mercure, routes, auth, and views. `config/vite.php` is optional: the Vite
-module is registered only when that file exists.
+FrankenPHP, Mercure, routes, and views. `config/auth.php` and `config/vite.php` are
+optional: the Auth and Vite modules are registered only when their file exists.
 
 The CLI entry point follows the same configuration model. `bin/atria` creates an `App`
 using the current project's `config/` directory and calls `App::handleCommand()`, which
@@ -26,19 +26,25 @@ For each request, the runtime follows this sequence:
 
 1. Build an `Atria\Http\Request` from PHP globals.
 2. Match the request method and path against registered routes.
-3. Send the Early Hints, when they are on and the request qualifies.
-4. Resolve route middleware and the controller through the container.
-5. Execute middleware around the route callback.
-6. Send the resulting `Atria\Http\Response`.
-7. Route any exception through `HttpExceptionHandler`.
-8. Close the session, if the request opened one, and release request-scoped state in a
+3. Answer 403 when the request changes state and comes from another site
+   (see Built-in Modules › CSRF).
+4. Send the Early Hints, when they are on and the request qualifies.
+5. Resolve route middleware and the controller through the container.
+6. Execute middleware around the route callback.
+7. Send the resulting `Atria\Http\Response`.
+8. Route any exception through `HttpExceptionHandler`. A 5xx is written with `error_log()`
+   (class, message, file, line, trace without arguments, and causes) and the client
+   receives only a generic message, even after a form; a 4xx is not logged and its message
+   is sent, or stored in the session when a form is sent back to its page. The log has the
+   message as it is, so exceptions must not carry personal data or secrets.
+9. Close the session, if the request opened one, and release request-scoped state in a
    `finally` block.
 
 ## Sessions
 
 The PHP session starts lazily. `Atria\Http\Session` opens it on the first `get()`,
-`put()`, `pull()` or `forget()`; CSRF tokens and the exception handler's flash message go
-through it. Requests that never touch the session create no session file, send no
+`put()`, `pull()` or `forget()`; the exception handler's flash message goes through it.
+Requests that never touch the session create no session file, send no
 cookie and take no session lock. Starting the session on every request made each
 cookie-less request (APIs, health checks, first visits, and every request over plain HTTP
 while `session.cookie_secure` is on) write a new file, and PHP's session GC then scanned
@@ -52,6 +58,17 @@ default without creating a session when the visitor sends no session cookie (wit
 read run in parallel instead of queueing behind each other. `put()`, `forget()` and
 `pull()` of an existing key open the session for writing, re-read the stored data and
 hold the lock until the end of the request.
+
+An application without its own `php.ini` settings gets safe sessions: strict mode, and a
+cookie that is `HttpOnly`, `SameSite=Lax` and, when the request arrives over HTTPS
+(`Request::isSecure()`), `Secure`. `session.cookie_samesite = "Strict"` and
+`session.cookie_secure = 1` in `php.ini` are respected; weaker values are not. That includes
+`SameSite=None`, so an application shown inside another site cannot use the session there.
+With `cookie_secure = 1`, browsers do not keep the session over plain HTTP.
+
+With PHP's `files` handler, a session cookie whose file no longer exists reads as an empty
+session: it creates no file and no new cookie. With other handlers, strict mode may answer
+that read with a new cookie.
 
 Code must use `Session` instead of reading `$_SESSION` directly: after every request
 `Session::close()` writes the session and empties `$_SESSION`, so a worker never exposes

@@ -14,7 +14,7 @@ function runBin(string $cwd, string ...$args): array
         [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
         $pipes,
         $cwd,
-        ['AUTH_DRIVER' => 'off', 'MERCURE_ENABLED' => '0', 'NO_COLOR' => '1', 'PATH' => (string) getenv('PATH')],
+        ['MERCURE_ENABLED' => '0', 'NO_COLOR' => '1', 'PATH' => (string) getenv('PATH')],
     );
 
     if ($process === false) {

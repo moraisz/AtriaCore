@@ -6,6 +6,7 @@ namespace Atria\Database\AbstractClasses;
 
 use Atria\Database\Contracts\QueryBuilder;
 use Atria\Database\Contracts\DatabaseConnection;
+use Atria\Database\Contracts\PreparesQueries;
 
 abstract class SqlQueryBuilder implements QueryBuilder
 {
@@ -39,9 +40,13 @@ abstract class SqlQueryBuilder implements QueryBuilder
     protected array $orderBy = [];
     protected ?int $limit = null;
     protected ?int $offset = null;
+    private bool $prepared = false;
 
     /** @var array<int, string> Valid comparison operators accepted by where(). Override in a subclass to extend/restrict. */
     protected const VALID_OPERATORS = ['=', '!=', '<', '>', '<=', '>=', 'LIKE', 'IN', 'NOT IN'];
+
+    /** @var array<int, string> Valid operators accepted by join() and leftJoin(). */
+    private const VALID_JOIN_OPERATORS = ['=', '!=', '<>', '<', '>', '<=', '>='];
 
     public function __construct(DatabaseConnection $dbConnection)
     {
@@ -72,6 +77,7 @@ abstract class SqlQueryBuilder implements QueryBuilder
         $this->orderBy = [];
         $this->limit = null;
         $this->offset = null;
+        $this->prepared = false;
     }
 
     /**
@@ -138,18 +144,33 @@ abstract class SqlQueryBuilder implements QueryBuilder
 
     public function join(string $table, string $first, string $operator, string $second): self
     {
+        $this->assertJoinOperator($operator);
         $this->joins[] = "INNER JOIN {$table} ON {$first} {$operator} {$second}";
         return $this;
     }
 
     public function leftJoin(string $table, string $first, string $operator, string $second): self
     {
+        $this->assertJoinOperator($operator);
         $this->joins[] = "LEFT JOIN {$table} ON {$first} {$operator} {$second}";
         return $this;
     }
 
+    private function assertJoinOperator(string $operator): void
+    {
+        if (!in_array($operator, self::VALID_JOIN_OPERATORS, true)) {
+            throw new \InvalidArgumentException("Invalid join operator: {$operator}");
+        }
+    }
+
     public function orderBy(string $column, string $direction = 'ASC'): self
     {
+        $direction = strtoupper($direction);
+
+        if ($direction !== 'ASC' && $direction !== 'DESC') {
+            throw new \InvalidArgumentException("Invalid order direction: {$direction}");
+        }
+
         $this->orderBy[] = "{$column} {$direction}";
         return $this;
     }
@@ -387,9 +408,25 @@ abstract class SqlQueryBuilder implements QueryBuilder
             return $result;
         }
 
-        $result = $this->dbConnection->execute($this->getQuery(), $this->bindings)->rows;
+        $connection = $this->dbConnection;
+        $result = $this->prepared && $connection instanceof PreparesQueries
+            ? $connection->executePrepared($this->getQuery(), $this->bindings)->rows
+            : $connection->execute($this->getQuery(), $this->bindings)->rows;
         $this->reset();
         return $result;
+    }
+
+    /**
+     * Makes the next execute() or first() reuse the plan of the query where the driver can
+     * keep one. Only for a query that runs on almost every request with the same text.
+     *
+     * @internal
+     */
+    public function prepared(): static
+    {
+        $this->prepared = true;
+
+        return $this;
     }
 
     public function affected(): int

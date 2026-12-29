@@ -27,11 +27,12 @@ use Atria\Cli\Output;
 use Atria\Cli\CommandRunner;
 use Atria\Modules\Auth\AuthConfig;
 use Atria\Modules\Auth\AuthManager;
-use Atria\Modules\Auth\Services\AuthTokenService;
+use Atria\Modules\Auth\Exceptions\AuthNotConfiguredException;
+use Atria\Modules\Auth\Middlewares\AuthMiddleware;
+use Atria\Modules\Auth\Middlewares\GuestMiddleware;
 use Atria\Modules\Mercure\MercureConfig;
 use Atria\Modules\Mercure\MercureManager;
 use Atria\Modules\Mercure\MercurePublisher;
-use Atria\Modules\Csrf\CsrfManager;
 use Atria\Modules\Vite\ViteConfig;
 use Atria\Modules\Vite\ViteManager;
 use Atria\Modules\View\ViewConfig;
@@ -50,8 +51,8 @@ class Config
     private string $viewConfigPath;
     private string $viteConfigPath;
     private string $commandsConfigPath;
-    /** @var array<string, mixed> */
-    private array $authConfig;
+    /** Null without config/auth.php */
+    private ?AuthConfig $authConfig = null;
     /** @var array<string, mixed> */
     private array $frankenConfig;
     private MercureConfig $mercureConfig;
@@ -79,7 +80,8 @@ class Config
         $this->configureDatabase($container);
         $this->configureFranken($container);
         $this->configureMercure($container);
-        $this->configureCsrf($container);
+        $this->assertMercureKey();
+        $this->configureSession($container);
         $this->configureVite($container);
         $this->configureView($container);
         $this->configureAuth($container);
@@ -92,7 +94,7 @@ class Config
         $this->configureAuthConfig();
 
         $this->configureDatabase($container, true);
-        $this->configureCsrf($container);
+        $this->configureSession($container);
         $this->configureVite($container);
         $this->configureView($container);
         $this->configureMercure($container);
@@ -240,19 +242,29 @@ class Config
         }
     }
 
+    /**
+     * The Auth module is active only when the application opts in by creating
+     * config/auth.php.
+     */
     private function configureAuthConfig(): void
     {
+        if (!is_file($this->authConfigPath)) {
+            return;
+        }
+
         /** @var array<string, mixed> $authConfig */
         $authConfig = require $this->authConfigPath;
 
-        $this->authConfig = $authConfig;
+        $this->authConfig = AuthConfig::fromArray($authConfig);
     }
 
     private function configureAuth(Container $container): void
     {
-        $authConfig = $this->buildAuthConfig();
+        $authConfig = $this->authConfig;
 
-        if (!$authConfig->isEnabled()) {
+        if ($authConfig === null) {
+            $this->explainMissingAuth($container);
+
             return;
         }
 
@@ -260,27 +272,11 @@ class Config
             $container->singleton(AuthConfig::class, fn(): AuthConfig => $authConfig);
         }
 
-        if (!$container->has(AuthTokenService::class)) {
-            $container->singleton(
-                AuthTokenService::class,
-                fn(): AuthTokenService => new AuthTokenService(
-                    $authConfig->secret,
-                    $authConfig->accessTtl,
-                    $authConfig->refreshTtl,
-                ),
-            );
-        }
-
         if (!$container->has(AuthManager::class)) {
             $container->singleton(
                 AuthManager::class,
                 function () use ($container): AuthManager {
-                    $tokenService = $container->make(AuthTokenService::class);
                     $authConfig = $container->make(AuthConfig::class);
-
-                    if (!$tokenService instanceof AuthTokenService) {
-                        throw new \RuntimeException('Invalid auth token service binding.');
-                    }
 
                     if (!$authConfig instanceof AuthConfig) {
                         throw new \RuntimeException('Invalid auth config binding.');
@@ -296,11 +292,28 @@ class Config
 
                             return $queryBuilder;
                         },
-                        $tokenService,
                         $authConfig,
                     );
                 },
             );
+        }
+    }
+
+    /**
+     * Without this, a route with an auth middleware would fail with an obscure
+     * dependency error. An application that binds its own AuthManager keeps it.
+     */
+    private function explainMissingAuth(Container $container): void
+    {
+        if ($container->has(AuthManager::class)) {
+            return;
+        }
+
+        foreach ([AuthMiddleware::class, GuestMiddleware::class] as $middleware) {
+            $container->bind($middleware, static fn(): never => throw new AuthNotConfiguredException(
+                "{$middleware} needs the Auth module, but config/auth.php does not exist. "
+                . 'Create the file (it can return an empty array) and run the migrations.',
+            ));
         }
     }
 
@@ -362,19 +375,22 @@ class Config
     }
 
     /**
-     * @return array<string, mixed>
+     * Only the HTTP boot checks the key: the CLI must run without a valid one, because
+     * key:generate is what creates it.
      */
-    public function getFrankenConfig(): array
+    private function assertMercureKey(): void
     {
-        return $this->frankenConfig;
+        if ($this->mercureConfig->enabled) {
+            $this->mercureConfig->requireSubscribeJwtKey();
+        }
     }
 
     /**
      * @return array<string, mixed>
      */
-    public function getAuthConfig(): array
+    public function getFrankenConfig(): array
     {
-        return $this->authConfig;
+        return $this->frankenConfig;
     }
 
     private function configureRoutes(Router $router): void
@@ -387,13 +403,9 @@ class Config
         }
     }
 
-    private function configureCsrf(Container $container): void
+    private function configureSession(Container $container): void
     {
         $container->singleton(Session::class, fn(): Session => new Session());
-        $container->singleton(
-            CsrfManager::class,
-            fn(): CsrfManager => new CsrfManager($this->requireService($container, Session::class)),
-        );
     }
 
     private function configureView(Container $container): void
@@ -407,7 +419,6 @@ class Config
             ViewManager::class,
             fn() => new ViewManager(
                 $config,
-                $this->requireService($container, CsrfManager::class),
                 $container->has(ViteManager::class)
                     ? $this->requireService($container, ViteManager::class)
                     : null,
@@ -462,33 +473,10 @@ class Config
             ? array_values(array_filter($pathsValue, 'is_string'))
             : (is_string($singlePath) ? [$singlePath] : []);
 
-        if ($this->buildAuthConfig()->usesStandardMigrations()) {
+        if ($this->authConfig !== null) {
             $paths[] = __DIR__ . '/../Modules/Auth/Migrations';
         }
 
         return $paths;
-    }
-
-    private function buildAuthConfig(): AuthConfig
-    {
-        $cookies = is_array($this->authConfig['cookies'] ?? null) ? $this->authConfig['cookies'] : [];
-        $tables = is_array($this->authConfig['tables'] ?? null) ? $this->authConfig['tables'] : [];
-        $accessTtl = $this->authConfig['access_ttl'] ?? 300;
-        $refreshTtl = $this->authConfig['refresh_ttl'] ?? 86400;
-
-        return new AuthConfig(
-            driver: is_string($this->authConfig['driver'] ?? null) ? $this->authConfig['driver'] : 'off',
-            secret: is_string($this->authConfig['secret'] ?? null) ? $this->authConfig['secret'] : '',
-            accessTtl: max(1, is_numeric($accessTtl) ? (int) $accessTtl : 300),
-            refreshTtl: max(1, is_numeric($refreshTtl) ? (int) $refreshTtl : 86400),
-            accessCookie: is_string($cookies['access'] ?? null) ? $cookies['access'] : 'access_token',
-            refreshCookie: is_string($cookies['refresh'] ?? null) ? $cookies['refresh'] : 'refresh_token',
-            cookieSecure: (bool) ($cookies['secure'] ?? true),
-            cookieSameSite: ucfirst(strtolower(is_string($cookies['same_site'] ?? null) ? $cookies['same_site'] : 'Strict')),
-            redirectGuestTo: is_string($this->authConfig['redirect_guest_to'] ?? null) ? $this->authConfig['redirect_guest_to'] : '/login',
-            redirectAuthenticatedTo: is_string($this->authConfig['redirect_authenticated_to'] ?? null) ? $this->authConfig['redirect_authenticated_to'] : '/',
-            usersTable: is_string($tables['users'] ?? null) ? $tables['users'] : 'users',
-            refreshTokensTable: is_string($tables['refresh_tokens'] ?? null) ? $tables['refresh_tokens'] : 'refresh_tokens',
-        );
     }
 }

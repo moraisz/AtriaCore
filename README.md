@@ -16,6 +16,7 @@ Technical documentation for framework contributors is available in [`docs/00-ind
 - [Runtime Lifecycle](docs/02-runtime-lifecycle.md)
 - [Built-in Modules](docs/03-modules.md)
 - [Contributing](docs/04-contributing.md)
+- [Upgrading to 2.0: Security](docs/05-upgrading-security-2.0.md)
 
 ## Requirements
 

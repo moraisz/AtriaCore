@@ -7,7 +7,15 @@ use Atria\Async\EventLoop;
 use Atria\Database\AbstractClasses\PooledConnection;
 use Atria\Database\Connections\MySqlConnection;
 use Atria\Database\Connections\PgSqlConnection;
+use Atria\Database\Drivers;
 use Atria\Database\Exceptions\QueryException;
+use Atria\Database\Migrator;
+use Atria\Database\Schema\Schema;
+use Atria\Http\Response;
+use Atria\Modules\Auth\AuthConfig;
+use Atria\Modules\Auth\Exceptions\InvalidCredentialsException;
+use Atria\Modules\Auth\Exceptions\TooManyAttemptsException;
+use Atria\Modules\Auth\PasswordHasher;
 
 /*
  * Concurrent queries on the pooled drivers. Runs with the same
@@ -47,6 +55,31 @@ function sleepQuery(string $driver): string
     return $driver === 'pgsql'
         ? 'SELECT pg_backend_pid() AS conn, pg_sleep(?) AS slept'
         : 'SELECT CONNECTION_ID() AS conn, SLEEP(?) AS slept';
+}
+
+/**
+ * Opens that many connections, or parallel tasks run one by one while each one connects.
+ */
+function openPool(string $driver, PooledConnection $db, int $connections): void
+{
+    Async::concurrently(...array_fill(0, $connections, fn() => $db->execute(sleepQuery($driver), [0.2])));
+}
+
+/**
+ * An AuthFixture on new Auth tables.
+ */
+function concurrencyAuth(string $driver, PooledConnection $db, PasswordHasher $hasher, AuthConfig $config = new AuthConfig()): AuthFixture
+{
+    $resolved = Drivers::resolve($driver);
+    assert($resolved !== null);
+    $queryBuilder = static fn() => new $resolved['query_builder']($db);
+    $schema = new Schema($db, new $resolved['schema_grammar']());
+    foreach (['login_attempts', 'logins', 'refresh_tokens', 'users', 'migrations'] as $table) {
+        $schema->drop($table);
+    }
+    new Migrator($queryBuilder(), $schema, dirname(__DIR__, 3) . '/src/Modules/Auth/Migrations')->run();
+
+    return new AuthFixture($hasher, $queryBuilder, $config);
 }
 
 /**
@@ -207,4 +240,141 @@ test('reset closes connections left mid-query and keeps the pool usable', functi
     $db->reset();
 
     expect($db->execute('SELECT 1 AS one', [])->rows)->toBe([['one' => 1]]);
+})->with('pooled drivers');
+
+test('parallel login attempts do not pass the limits', function (string $driver, Closure $email, int $limit) {
+    $db = concurrencyConnection($driver, ['pool_size' => 20]);
+    $hasher = new CountingHasher();
+    $auth = concurrencyAuth($driver, $db, $hasher, new AuthConfig(attemptsPerIp: 10));
+    // Expired rows, which the parallel attempts compete to delete
+    $auth->fail(5, 'old@example.com');
+    $auth->now += 900;
+    $hasher->checks = 0;
+    // One slot is left, and all of them see it free
+    for ($number = 1; $number < $limit; $number++) {
+        $auth->fail(1, $email($number));
+    }
+
+    openPool($driver, $db, 20);
+
+    $refused = array_sum(Async::concurrently(...array_map(
+        static fn(int $number): Closure => static function () use ($auth, $email, $number): int {
+            try {
+                $auth->enter($email($number), 'wrong');
+            } catch (InvalidCredentialsException) {
+                return 0;
+            } catch (TooManyAttemptsException) {
+                return 1;
+            }
+
+            return 0;
+        },
+        range(101, 120),
+    )));
+
+    expect($hasher->checks)->toBeLessThanOrEqual($limit)
+        ->and($refused)->toBe(20 - ($hasher->checks - ($limit - 1)))
+        // Each checked attempt left its two rows, the refused ones none
+        ->and($auth->query()->select(['id'])->from('login_attempts')->execute())->toHaveCount(2 * $hasher->checks);
+})->with('pooled drivers')->with([
+    'same email and IP' => [static fn(int $number): string => 'ana@example.com', 5],
+    'same IP' => [static fn(int $number): string => "user{$number}@example.com", 10],
+]);
+
+test('of two password changes at the same time, one is accepted and ends the login of the other', function (string $driver) {
+    $db = concurrencyConnection($driver);
+    // Both check the current password before either changes it
+    $auth = concurrencyAuth($driver, $db, new SlowHasher(static fn() => $db->execute(sleepQuery($driver), [0.2])));
+    $userId = $auth->addUser();
+    $tokens = [$auth->enter(), $auth->enter()];
+    $passwords = ['the first password', 'the second password'];
+    openPool($driver, $db, 2);
+
+    $change = static function (int $device) use ($auth, $tokens, $passwords): bool {
+        try {
+            $auth->changePassword($tokens[$device], 'secret', $passwords[$device]);
+
+            return true;
+        } catch (InvalidCredentialsException) {
+            return false;
+        }
+    };
+    $accepted = Async::concurrently(fn() => $change(0), fn() => $change(1));
+
+    expect(array_filter($accepted))->toHaveCount(1);
+    $winner = (int) array_search(true, $accepted, true);
+    expect($auth->userIdFor($tokens[$winner]))->toBe($userId)
+        ->and($auth->userIdFor($tokens[1 - $winner]))->toBeNull()
+        ->and($auth->userIdFor($auth->enter(password: $passwords[$winner])))->toBe($userId)
+        ->and(fn() => $auth->enter(password: $passwords[1 - $winner]))->toThrow(InvalidCredentialsException::class);
+})->with('pooled drivers');
+
+test('entering with the old password during a change leaves no login after it', function (string $driver) {
+    $db = concurrencyConnection($driver, ['pool_size' => 12]);
+    $checks = 0;
+    $hasher = new SlowHasher(static function () use ($db, $driver, &$checks): void {
+        $db->execute(sleepQuery($driver), [$checks++ % 10 * 0.002]);
+    });
+    $auth = concurrencyAuth($driver, $db, $hasher, new AuthConfig(attemptsPerEmail: 100, attemptsPerIp: 100));
+    $userId = $auth->addUser();
+    $current = $auth->enter();
+    openPool($driver, $db, 12);
+    $password = 'secret';
+
+    foreach (range(1, 10) as $round) {
+        $new = "password of round {$round}";
+        $leaving = [$auth->enter(password: $password), $auth->enter(password: $password)];
+        $enter = static function () use ($auth, $password): void {
+            try {
+                $auth->enter(password: $password);
+            } catch (InvalidCredentialsException) {
+                // It came after the change
+            }
+        };
+        $leave = static fn(string $token): Closure => static fn() => $auth->manager->logout(
+            AuthFixture::request(['login_token' => $token]),
+            new Response(),
+        );
+
+        Async::concurrently(
+            ...array_fill(0, 4, $enter),
+            ...array_map($leave, $leaving),
+            ...[fn() => $auth->changePassword($current, $password, $new)],
+            ...array_fill(0, 4, $enter),
+        );
+        $password = $new;
+
+        expect($auth->userIdFor($current))->toBe($userId)
+            ->and($auth->query()->select(['id'])->from('logins')->execute())->toHaveCount(1);
+    }
+})->with('pooled drivers');
+
+test('parallel entries that update an old password hash are all accepted', function (string $driver) {
+    $db = concurrencyConnection($driver);
+    $auth = concurrencyAuth($driver, $db, new SlowHasher(static fn() => $db->execute(sleepQuery($driver), [0.2])));
+    $userId = $auth->addUser();
+    openPool($driver, $db, 3);
+
+    $tokens = Async::concurrently(...array_fill(0, 3, fn() => $auth->enter()));
+
+    expect(array_map($auth->userIdFor(...), $tokens))->toBe([$userId, $userId, $userId]);
+})->with('pooled drivers');
+
+test('devices leaving while all the logins are ended do not deadlock', function (string $driver) {
+    $db = concurrencyConnection($driver, ['pool_size' => 10]);
+    $auth = concurrencyAuth($driver, $db, new SlowHasher(static fn() => null));
+    $userId = $auth->addUser();
+    openPool($driver, $db, 10);
+
+    foreach (range(1, 40) as $_) {
+        $leave = array_map(static fn(string $token): Closure => static fn() => $auth->manager->logout(
+            AuthFixture::request(['login_token' => $token]),
+            new Response(),
+        ), array_map(static fn(): string => $auth->enter(), range(1, 8)));
+        $endAll = static fn() => $auth->manager->logoutEverywhere($userId);
+
+        Async::concurrently(...array_slice($leave, 0, 2), ...[$endAll], ...array_slice($leave, 2, 4), ...[$endAll], ...array_slice($leave, 6));
+    }
+
+    expect($auth->query()->select(['id'])->from('logins')->execute())->toBe([]);
 })->with('pooled drivers');

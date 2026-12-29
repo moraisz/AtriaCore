@@ -24,6 +24,8 @@ use SQLite3Stmt;
  */
 class SqliteConnection implements DatabaseConnection, Resettable
 {
+    private const int BUSY_TIMEOUT_MS = 5000;
+
     protected ?SQLite3 $connection = null;
     protected ?int $connectedAt = null;
 
@@ -60,6 +62,8 @@ class SqliteConnection implements DatabaseConnection, Resettable
         }
 
         $connection->enableExceptions(true);
+        // Only one process writes at a time; without this the others fail at once
+        $connection->busyTimeout(self::BUSY_TIMEOUT_MS);
         $connection->exec('PRAGMA foreign_keys = ON');
 
         $this->connection = $connection;
@@ -149,7 +153,10 @@ class SqliteConnection implements DatabaseConnection, Resettable
         } catch (QueryException $e) {
             throw $e;
         } catch (\Exception $e) {
-            throw new QueryException($e->getMessage(), 'HY000', $e);
+            // The exception's code is the same for every constraint
+            $uniqueViolation = str_contains($e->getMessage(), 'UNIQUE constraint failed: ');
+
+            throw new QueryException($e->getMessage(), 'HY000', $e, $uniqueViolation);
         }
     }
 

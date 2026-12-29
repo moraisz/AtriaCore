@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Atria\Modules\Auth;
+namespace Atria\Modules\Mercure;
 
 class JWT
 {

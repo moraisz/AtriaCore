@@ -2,171 +2,92 @@
 
 declare(strict_types=1);
 
-use Atria\Database\Contracts\QueryBuilder;
-use Atria\Modules\Auth\AuthConfig;
-use Atria\Modules\Auth\AuthManager;
-use Atria\Modules\Auth\JWT;
-use Atria\Modules\Auth\Middlewares\AuthMiddleware;
-use Atria\Modules\Auth\Services\AuthTokenService;
-use Atria\Database\QueryBuilders\PgSqlQueryBuilder;
 use Atria\Http\Request;
 use Atria\Http\Response;
+use Atria\Modules\Auth\Data\AuthenticatedPrincipal;
+use Atria\Modules\Auth\Exceptions\InvalidCredentialsException;
+use Atria\Modules\Auth\Middlewares\AuthMiddleware;
 
-beforeEach(function () {
-    putenv('APP_KEY=test-secret');
-});
-
-afterEach(function () {
-    putenv('APP_KEY');
-});
-
-/** @param array<string, string> $cookies */
-function coreAuthCookieRequest(array $cookies): Request
+function unreachableRoute(): Response
 {
-    $request = new Request();
-    $reflection = new ReflectionClass($request);
-    $reflection->getProperty('cookies')->setValue($request, $cookies);
-
-    return $request;
+    throw new LogicException('The protected route must not run.');
 }
 
-function coreAuthAccessToken(int $expiresAt, string $secret = 'test-secret'): string
-{
-    return JWT::encode([
-        'sub' => 7,
-        'email' => 'user@test.com',
-        'exp' => $expiresAt,
-        'type' => 'access',
-    ], $secret);
-}
-
-function coreAuthMiddleware(?MockDatabaseConnection $connection = null): AuthMiddleware
-{
-    $connection ??= new MockDatabaseConnection();
-
-    return new AuthMiddleware(new AuthManager(
-        static fn(): QueryBuilder => new PgSqlQueryBuilder($connection),
-        new AuthTokenService('test-secret'),
-        new AuthConfig(
-            driver: 'standard',
-            secret: 'test-secret',
-            accessTtl: 300,
-            refreshTtl: 86400,
-            accessCookie: 'access_token',
-            refreshCookie: 'refresh_token',
-            cookieSecure: true,
-            cookieSameSite: 'Strict',
-            redirectGuestTo: '/login',
-            redirectAuthenticatedTo: '/',
-            usersTable: 'users',
-            refreshTokensTable: 'refresh_tokens',
-        ),
-    ));
-}
-
-test('valid access cookie allows request and preserves route params', function () {
-    $request = coreAuthCookieRequest(['access_token' => coreAuthAccessToken(time() + 300)]);
+test('a valid login reaches the route with the user in the request', function () {
+    $auth = new AuthFixture();
+    $userId = $auth->addUser();
+    $request = AuthFixture::request(['login_token' => $auth->enter()]);
     $request->setParams(['id' => '42']);
-    $called = false;
 
-    $result = coreAuthMiddleware()->handle(
+    $result = new AuthMiddleware($auth->manager)->handle(
         $request,
         new Response(),
-        function (Request $request, Response $response) use (&$called): Response {
-            $called = true;
-            expect($request->getParam('id'))->toBe('42');
-            expect($request->getAttribute('auth_user_id'))->toBe(7);
-            expect($request->getAttribute('auth_email'))->toBe('user@test.com');
-            expect($request->getAttribute('auth_user'))->toBeInstanceOf(Atria\Modules\Auth\Data\AuthenticatedPrincipal::class);
+        function (Request $request, Response $response) use ($userId): Response {
+            expect($request->getParam('id'))->toBe('42')
+                ->and($request->getAttribute('auth_user_id'))->toBe($userId)
+                ->and($request->getAttribute('auth_email'))->toBe('ana@example.com')
+                ->and($request->getAttribute('auth_user'))->toBeInstanceOf(AuthenticatedPrincipal::class);
 
-            return $response;
+            return $response->text('reached');
         },
     );
 
-    expect($called)->toBeTrue();
-    expect($result->getStatusCode())->toBe(200);
+    expect($result->getContent())->toBe('reached')
+        ->and($result->getCookies())->toBe([]);
 });
 
-test('missing or invalid access cookie clears authentication and redirects', function (array $cookies) {
-    $called = false;
-    $result = coreAuthMiddleware()->handle(
-        coreAuthCookieRequest($cookies),
+test('without a login, a client that accepts HTML is redirected', function () {
+    $result = new AuthMiddleware(new AuthFixture()->manager)->handle(
+        AuthFixture::request(server: ['HTTP_ACCEPT' => 'text/html,application/xhtml+xml,*/*;q=0.8']),
         new Response(),
-        function () use (&$called): Response {
-            $called = true;
-            return new Response();
-        },
+        unreachableRoute(...),
     );
 
-    expect($called)->toBeFalse();
-    expect($result->getStatusCode())->toBe(302);
-    expect($result->getHeader('Location'))->toBe('/login');
-    expect($result->getCookies())->toHaveCount(2);
+    expect($result->getStatusCode())->toBe(302)
+        ->and($result->getHeader('Location'))->toBe('/login')
+        ->and($result->getCookies())->toBe([]);
+});
+
+test('without a login, other clients receive 401 in JSON', function (array $server) {
+    $result = new AuthMiddleware(new AuthFixture()->manager)->handle(
+        AuthFixture::request(server: $server),
+        new Response(),
+        unreachableRoute(...),
+    );
+
+    expect($result->getStatusCode())->toBe(401)
+        ->and($result->getHeader('Location'))->toBeNull()
+        ->and($result->getHeader('Content-Type'))->toContain('application/json')
+        ->and(json_decode($result->getContent(), true))->toBe(['error' => 'Unauthenticated.']);
 })->with([
-    'missing' => [[]],
-    'tampered' => [['access_token' => coreAuthAccessToken(time() + 300, 'wrong-secret')]],
+    'JSON' => [['HTTP_ACCEPT' => 'application/json']],
+    'anything' => [['HTTP_ACCEPT' => '*/*']],
+    'no Accept header' => [[]],
 ]);
 
-test('expired access with valid refresh rotates both cookies without extending session', function () {
-    $connection = new MockDatabaseConnection();
-    $connection->setReturnRows([['user_id' => 7]]);
-    $service = new AuthTokenService('test-secret');
-    $sessionExpiresAt = time() + 1200;
-    $pair = $service->issuePair(7, 'user@test.com', $sessionExpiresAt);
-    $called = false;
-
-    $result = coreAuthMiddleware($connection)->handle(
-        coreAuthCookieRequest([
-            'access_token' => coreAuthAccessToken(time() - 1),
-            'refresh_token' => $pair['refresh_token'],
-        ]),
+test('a late response to an old token leaves the cookie, which may be of a newer login', function () {
+    $result = new AuthMiddleware(new AuthFixture()->manager)->handle(
+        AuthFixture::request(['login_token' => 'revoked']),
         new Response(),
-        function () use (&$called): Response {
-            $called = true;
-            return new Response();
-        },
+        unreachableRoute(...),
     );
 
-    expect($called)->toBeTrue();
-    expect($connection->executedQueries[0])->toStartWith('UPDATE refresh_tokens SET revoked_at = ?');
-    expect($connection->executedBindings[1][3])->toBe(date('Y-m-d H:i:s', $sessionExpiresAt));
-    expect($result->getCookies())->toHaveCount(2);
-    expect(implode(' ', $result->getCookies()))->toContain('Secure')->toContain('HttpOnly')->toContain('SameSite=Strict');
+    expect($result->getStatusCode())->toBe(401)
+        ->and($result->getCookies())->toBe([]);
 });
 
-test('expired access with expired refresh redirects without calling protected route', function () {
-    $refresh = JWT::encode([
-        'sub' => 7,
-        'email' => 'user@test.com',
-        'exp' => time() - 1,
-        'type' => 'refresh',
-        'jti' => 'expired-session',
-    ], 'test-secret');
-    $called = false;
+test('an authentication exception of the controller does not end the login', function () {
+    $auth = new AuthFixture();
+    $userId = $auth->addUser();
+    $token = $auth->enter();
+    $response = new Response();
 
-    $result = coreAuthMiddleware()->handle(
-        coreAuthCookieRequest(['access_token' => coreAuthAccessToken(time() - 1), 'refresh_token' => $refresh]),
-        new Response(),
-        function () use (&$called): Response {
-            $called = true;
-            return new Response();
-        },
-    );
+    expect(fn() => new AuthMiddleware($auth->manager)->handle(
+        AuthFixture::request(['login_token' => $token]),
+        $response,
+        fn(): Response => throw new InvalidCredentialsException('Wrong password confirmation.'),
+    ))->toThrow(InvalidCredentialsException::class, 'Wrong password confirmation.');
 
-    expect($called)->toBeFalse();
-    expect($result->getStatusCode())->toBe(302);
-    expect($result->getHeader('Location'))->toBe('/login');
-});
-
-test('expired access with revoked refresh redirects', function () {
-    $pair = new AuthTokenService('test-secret')->issuePair(7, 'user@test.com');
-
-    $result = coreAuthMiddleware(new MockDatabaseConnection())->handle(
-        coreAuthCookieRequest(['access_token' => coreAuthAccessToken(time() - 1), 'refresh_token' => $pair['refresh_token']]),
-        new Response(),
-        fn(Request $request, Response $response): Response => $response,
-    );
-
-    expect($result->getStatusCode())->toBe(302);
-    expect($result->getHeader('Location'))->toBe('/login');
+    expect($response->getCookies())->toBe([])
+        ->and($auth->userIdFor($token))->toBe($userId);
 });

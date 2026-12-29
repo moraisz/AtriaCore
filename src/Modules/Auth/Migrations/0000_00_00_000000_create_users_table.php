@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace Atria\Modules\Auth\Migrations;
 
-use Atria\Database\AbstractClasses\Migration;
 use Atria\Database\Schema\Blueprint;
+use Atria\Modules\Auth\AuthMigration;
 
-return new class extends Migration {
+return new class extends AuthMigration {
+    public function checkUp(): void
+    {
+        $this->checkUsers();
+    }
+
     public function up(): void
     {
         $this->schema->create('users', static function (Blueprint $table): void {
@@ -19,8 +24,9 @@ return new class extends Migration {
         });
     }
 
-    public function down(): void
-    {
-        $this->schema->drop('users');
-    }
+    /**
+     * Keeps the table, with the accounts: up() may have found it already there, and nothing
+     * tells whose it is.
+     */
+    public function down(): void {}
 };

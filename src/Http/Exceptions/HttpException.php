@@ -6,7 +6,10 @@ namespace Atria\Http\Exceptions;
 
 class HttpException extends \InvalidArgumentException
 {
-    public function __construct(string $message, private int $statusCode)
+    /**
+     * @param array<string, string> $headers Headers of the response with this status.
+     */
+    public function __construct(string $message, private int $statusCode, private array $headers = [])
     {
         parent::__construct($message);
     }
@@ -14,5 +17,13 @@ class HttpException extends \InvalidArgumentException
     public function getStatusCode(): int
     {
         return $this->statusCode;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function getHeaders(): array
+    {
+        return $this->headers;
     }
 }

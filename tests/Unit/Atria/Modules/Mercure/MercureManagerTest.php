@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Atria\Modules\Auth\JWT;
+use Atria\Modules\Mercure\JWT;
 use Atria\Modules\Mercure\MercureConfig;
 use Atria\Modules\Mercure\MercureManager;
 
@@ -11,7 +11,7 @@ function mercureConfig(array $overrides = []): MercureConfig
     return MercureConfig::fromArray($overrides + [
         'enabled' => true,
         'hub_url' => '/.well-known/mercure',
-        'subscribe_jwt_key' => 'subscriber-secret',
+        'subscribe_jwt_key' => 'subscriber-secret-of-at-least-32-bytes',
         'subscribe_jwt_ttl' => 3600,
         'authorization_cookie_domain' => '',
     ]);
@@ -26,7 +26,7 @@ test('MercureConfig validates typed configuration values', function () {
     MercureConfig::fromArray([
         'enabled' => true,
         'hub_url' => '/.well-known/mercure',
-        'subscribe_jwt_key' => 'subscriber-secret',
+        'subscribe_jwt_key' => 'subscriber-secret-of-at-least-32-bytes',
         'subscribe_jwt_ttl' => '3600',
         'authorization_cookie_domain' => '',
     ]);
@@ -52,7 +52,7 @@ test('discoveryLink returns configured hub link header value', function () {
 test('subscribeToken encodes subscriber topics', function () {
     $token = mercureManager(mercureConfig(['subscribe_jwt_ttl' => 600]))
         ->subscribeToken(['users/1', 'orders/2']);
-    $payload = JWT::decode($token, 'subscriber-secret');
+    $payload = JWT::decode($token, 'subscriber-secret-of-at-least-32-bytes');
 
     expect($payload['mercure']['subscribe'])->toBe(['users/1', 'orders/2'])
         ->and($payload['exp'])->toBeGreaterThan(time())
@@ -63,6 +63,32 @@ test('throws when mercure is disabled', function () {
     mercureManager(mercureConfig(['enabled' => false]))->hubUrl();
 })->throws(RuntimeException::class, 'Mercure is disabled.');
 
-test('subscribeToken throws when subscriber key is missing', function () {
-    mercureManager(mercureConfig(['subscribe_jwt_key' => '']))->subscribeToken('users/1');
-})->throws(RuntimeException::class, 'Mercure subscribe JWT key is required.');
+test('subscribeToken refuses a weak subscriber key without revealing it', function (string $key) {
+    $manager = mercureManager(mercureConfig(['subscribe_jwt_key' => $key]));
+
+    try {
+        $manager->subscribeToken('users/1');
+    } catch (RuntimeException $exception) {
+        expect($exception->getMessage())->toContain('atria key:generate');
+
+        if ($key !== '') {
+            expect($exception->getMessage())->not->toContain($key);
+        }
+
+        return;
+    }
+
+    $this->fail('The weak key was accepted.');
+})->with([
+    'empty' => '',
+    'placeholder with 32 bytes or more' => 'CHANGE-ME-MERCURE-SUBSCRIBE-0123456789',
+    'placeholder in lower case' => 'my-change-me-mercure-subscribe-0123456789',
+    '31 bytes' => str_repeat('k', 31),
+]);
+
+test('subscribeToken accepts a subscriber key of 32 bytes, whatever its number of characters', function () {
+    $key = str_repeat('é', 16);
+    $token = mercureManager(mercureConfig(['subscribe_jwt_key' => $key]))->subscribeToken('users/1');
+
+    expect(JWT::decode($token, $key)['mercure']['subscribe'])->toBe(['users/1']);
+});

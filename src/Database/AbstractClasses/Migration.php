@@ -22,6 +22,18 @@ abstract class Migration
         $this->schema = $schema;
     }
 
+    /**
+     * Called for every pending migration before the first one runs. Throwing here stops
+     * the command with the database unchanged.
+     */
+    public function checkUp(): void {}
+
+    /**
+     * Called for every migration of a rollback before the first one is reverted.
+     * Throwing here stops the command with the database unchanged.
+     */
+    public function checkDown(): void {}
+
     abstract public function up(): void;
     abstract public function down(): void;
 }

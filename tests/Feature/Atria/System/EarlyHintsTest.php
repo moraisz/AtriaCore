@@ -123,7 +123,6 @@ function configureEarlyHints(array $assets, mixed $enabled = true, bool $workerM
 }
 
 beforeEach(function () {
-    putenv('AUTH_DRIVER=off');
     putenv('DB_CONNECTION=pgsql');
     putenv('MERCURE_ENABLED=0');
     EarlyHintsFixture::$events = [];
@@ -132,7 +131,6 @@ beforeEach(function () {
 });
 
 afterEach(function () {
-    putenv('AUTH_DRIVER');
     putenv('DB_CONNECTION');
     putenv('MERCURE_ENABLED');
     $_SERVER = [];
