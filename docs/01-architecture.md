@@ -37,8 +37,12 @@ The main namespaces in `src/` are:
 | `Atria\Modules` | Optional framework services such as Auth, Mercure, View, and Vite. |
 | `Atria\Helpers` | Small shared utilities. |
 
-Within a subsystem, `Contracts` contains public interfaces and `AbstractClasses` contains
-base classes with shared behavior. Keep this distinction when adding new APIs.
+Within a subsystem, `Contracts` contains interfaces and `AbstractClasses` contains only
+the base classes that applications extend: `Controller` and `Middleware` in `Atria\Http`,
+`Model` and `Migration` in `Atria\Database`, and `Command` in `Atria\Cli`. An abstract class
+that only the framework extends stays next to its subclasses, such as `PooledConnection` in
+`Atria\Database\Connections` and `SqlQueryBuilder` in `Atria\Database\QueryBuilders`. Keep
+this distinction when adding new APIs.
 
 ## Dependency Direction
 
@@ -70,6 +74,8 @@ Applications extend Core through configuration and public contracts:
 - Register route classes in `config/routes.php`.
 - Implement HTTP controllers from `Atria\Http\AbstractClasses\Controller` and middleware
   from `Atria\Http\AbstractClasses\Middleware`.
+- Extend `Atria\Cli\AbstractClasses\Command` and register the class in `config/commands.php`
+  to add a command to `atria`.
 - Depend on database interfaces such as `DatabaseConnection` and `QueryBuilder` rather
   than a concrete driver when the abstraction is sufficient.
 - Implement `Atria\System\Contracts\Resettable` for long-lived services that retain
