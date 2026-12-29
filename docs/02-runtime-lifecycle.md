@@ -167,6 +167,30 @@ Use `scoped()` for request state. `ViewManager` uses this lifetime because it st
 layout, and section state while rendering. Use `singleton()` only for services that are
 safe to keep for the full worker lifetime.
 
+### Replacing Core services
+
+The application registers its own services in `config/container.php`. For these contracts of
+the Core, its registration wins over the default, in HTTP and in the CLI:
+
+| Contract | Register in | Used by |
+| --- | --- | --- |
+| `Atria\Http\Contracts\ExceptionHandler` | `singletons` | Error responses ([Exception Handler](#exception-handler)). |
+| `Atria\Modules\Auth\Contracts\PasswordHasher` | `singletons` | The Auth module. |
+| `Atria\Database\Contracts\DatabaseConnection` | `singletons`, or each query would open another connection | The default query builder, the schema builder and migrations. |
+| `Atria\Database\Contracts\QueryBuilder` | `bindings`, because a builder holds the state of one query | Models, the Auth module and migrations. |
+
+`config/database.php` is still required: its `default` driver chooses the SQL dialect of the
+schema builder, and of the query builder when the application registers none.
+
+Registering any other service that the Core registers, such as `Session`, `HttpClient` or
+`AuthManager`, stops the boot with an error that names the service and lists the contracts.
+The rule does not depend on what is active: `AuthManager` is refused without `config/auth.php`
+too. A `WorkerRuntime` or an `Output` is passed to `App` instead, in the constructor and in
+`handleCommand()`.
+
+Inside the Core, `Atria\System\CoreServices` holds both lists. A service that `App` or `Config`
+starts to register must be added there, and `ContainerPrecedenceTest` fails until it is.
+
 ## FrankenPHP Worker Mode
 
 When `config/franken.php` enables `worker_mode`, the same application container handles

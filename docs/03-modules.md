@@ -82,6 +82,9 @@ connection, a query builder and a schema grammar:
 | `mysql`, `mariadb` | `MySqlConnection` (non-blocking queries, pooled; `charset` defaults to `utf8mb4`) | `mysqli` |
 | `sqlite` | `SqliteConnection` (`database` is a file path or `:memory:`; enables foreign keys) | `sqlite3` (bundled with PHP images) |
 
+An application can use its own connection or query builder
+([Replacing Core services](02-runtime-lifecycle.md#replacing-core-services)).
+
 Atria Core does not use PDO. Each driver talks to its database through the native PHP
 extension and fails at construction with a clear message when the extension is missing.
 

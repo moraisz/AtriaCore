@@ -134,6 +134,7 @@ class Config
             $commands = [...$commands, ...$appCommands];
         }
 
+        // App::handleCommand() registers the one it received
         if (!$container->has(Output::class)) {
             $container->singleton(Output::class, static fn(): Output => new Output());
         }
@@ -153,6 +154,12 @@ class Config
     {
         /** @var array{bindings: array<string, string>, singletons: array<string, string>, scoped?: array<string, string>} $containerConfig */
         $containerConfig = require $this->containerConfigPath;
+
+        foreach (['singletons', 'bindings', 'scoped'] as $section) {
+            foreach (array_keys($containerConfig[$section] ?? []) as $service) {
+                CoreServices::assertReplaceable($service);
+            }
+        }
 
         foreach ($containerConfig['singletons'] as $interface => $implementation) {
             $container->singleton($interface, $implementation);
@@ -209,15 +216,19 @@ class Config
 
         $connectionConfig = $databaseConfig['connections'][$driver] ?? [];
 
-        $container->singleton(
-            DatabaseConnection::class,
-            static function () use ($resolved, $connectionConfig): DatabaseConnection {
-                $class = $resolved['connection'];
-                return new $class($connectionConfig);
-            },
-        );
+        if (!$container->has(DatabaseConnection::class)) {
+            $container->singleton(
+                DatabaseConnection::class,
+                static function () use ($resolved, $connectionConfig): DatabaseConnection {
+                    $class = $resolved['connection'];
+                    return new $class($connectionConfig);
+                },
+            );
+        }
 
-        $container->bind(QueryBuilder::class, $resolved['query_builder']);
+        if (!$container->has(QueryBuilder::class)) {
+            $container->bind(QueryBuilder::class, $resolved['query_builder']);
+        }
 
         $container->bind(
             Schema::class,
@@ -280,58 +291,28 @@ class Config
             return;
         }
 
-        if (!$container->has(AuthConfig::class)) {
-            $container->singleton(AuthConfig::class, fn(): AuthConfig => $authConfig);
-        }
+        $container->singleton(AuthConfig::class, static fn(): AuthConfig => $authConfig);
 
         if (!$container->has(PasswordHasher::class)) {
             $container->singleton(PasswordHasher::class, NativePasswordHasher::class);
         }
 
-        if (!$container->has(AuthManager::class)) {
-            $container->singleton(
-                AuthManager::class,
-                function () use ($container): AuthManager {
-                    $authConfig = $container->make(AuthConfig::class);
-
-                    if (!$authConfig instanceof AuthConfig) {
-                        throw new \RuntimeException('Invalid auth config binding.');
-                    }
-
-                    $passwordHasher = $container->make(PasswordHasher::class);
-
-                    if (!$passwordHasher instanceof PasswordHasher) {
-                        throw new \RuntimeException('Invalid password hasher binding.');
-                    }
-
-                    return new AuthManager(
-                        static function () use ($container): QueryBuilder {
-                            $queryBuilder = $container->make(QueryBuilder::class);
-
-                            if (!$queryBuilder instanceof QueryBuilder) {
-                                throw new \RuntimeException('Invalid query builder binding for auth manager.');
-                            }
-
-                            return $queryBuilder;
-                        },
-                        $authConfig,
-                        $passwordHasher,
-                    );
-                },
-            );
-        }
+        $container->singleton(
+            AuthManager::class,
+            fn(): AuthManager => new AuthManager(
+                fn(): QueryBuilder => $this->requireService($container, QueryBuilder::class),
+                $authConfig,
+                $this->requireService($container, PasswordHasher::class),
+            ),
+        );
     }
 
     /**
      * Without this, a route with an auth middleware would fail with an obscure
-     * dependency error. An application that binds its own AuthManager keeps it.
+     * dependency error.
      */
     private function explainMissingAuth(Container $container): void
     {
-        if ($container->has(AuthManager::class)) {
-            return;
-        }
-
         foreach ([AuthMiddleware::class, GuestMiddleware::class] as $middleware) {
             $container->bind($middleware, static fn(): never => throw new AuthNotConfiguredException(
                 "{$middleware} needs the Auth module, but config/auth.php does not exist. "

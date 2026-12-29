@@ -66,7 +66,9 @@ modules; inject a contract or a focused service instead.
 
 Applications extend Core through configuration and public contracts:
 
-- Register bindings, singletons, and request-scoped services in `config/container.php`.
+- Register bindings, singletons, and request-scoped services in `config/container.php`. Of the
+  services of the Core, only [four contracts](02-runtime-lifecycle.md#replacing-core-services)
+  can be replaced there.
 - Register route classes in `config/routes.php`.
 - Implement HTTP controllers from `Atria\Http\AbstractClasses\Controller` and middleware
   from `Atria\Http\AbstractClasses\Middleware`.
