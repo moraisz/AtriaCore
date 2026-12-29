@@ -320,8 +320,8 @@ Roll back only when all of this is true. Otherwise, restore the backup:
 
 - `create_logins_table` and `create_login_attempts_table` have the highest number of the table.
 - `create_users_table` and `create_refresh_tokens_table` have a lower number, as above, or 1.x ran
-  with `driver` set to `custom` or `off`. The 1.x driver needs `refresh_tokens`, which does not
-  exist after a rollback that reverts the four.
+  with `driver` set to `off`. With any other `driver`, `custom` included, 1.x needs
+  `refresh_tokens`, which does not exist after a rollback that reverts the four.
 - Any other migration with the highest number can be reverted too: its tables and columns are
   deleted with their data.
 
