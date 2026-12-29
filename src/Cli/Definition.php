@@ -18,8 +18,11 @@ final readonly class Definition
     public array $options;
 
     /**
-     * @param list<Argument> $arguments
+     * Indexes the arguments and options by name; of two with the same name, the last one stays.
+     *
+     * @param list<Argument> $arguments In the order they are typed.
      * @param list<Option> $options
+     * @throws LogicException When a required argument comes after an optional one.
      */
     public function __construct(array $arguments = [], array $options = [])
     {
@@ -57,6 +60,8 @@ final readonly class Definition
     }
 
     /**
+     * The option with this one-letter shortcut, given without the dash, or null when there is none.
+     *
      * @internal Called by Input::parse().
      */
     public function optionByShortcut(string $shortcut): ?Option

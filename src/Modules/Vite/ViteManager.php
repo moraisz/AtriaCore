@@ -7,17 +7,37 @@ namespace Atria\Modules\Vite;
 use Atria\Modules\Vite\Exceptions\ViteEntryNotFoundException;
 use Atria\Modules\Vite\Exceptions\ViteManifestNotFoundException;
 
+/**
+ * Creates the HTML tags that load the assets of Vite.
+ *
+ * They point to the dev server while the `hot` file exists in the build directory, and
+ * otherwise to the files in the manifest of the build.
+ */
 final readonly class ViteManager
 {
     /** @internal Created by Config. */
     public function __construct(private ViteConfig $config) {}
 
+    /**
+     * The tags of every entry of config/vite.php, with the client of the dev server when it runs.
+     *
+     * @throws ViteManifestNotFoundException When there is neither a dev server nor a build.
+     * @throws ViteEntryNotFoundException When an entry is not in the build.
+     */
     public function tags(): string
     {
         return $this->tagsFor($this->config->entryPaths, true);
     }
 
-    /** @param array<int, string>|string $entries */
+    /**
+     * The tags of the given entries, for a page that needs more than tags() loads.
+     *
+     * @param array<int, string>|string $entries Paths as in the manifest, such as "js/admin.js".
+     * @param bool $includeDevClient Whether to add the client that reloads the page. Only used with
+     *                               the dev server, and needed once per page; tags() adds it.
+     * @throws ViteManifestNotFoundException When there is neither a dev server nor a build.
+     * @throws ViteEntryNotFoundException When an entry is not in the build.
+     */
     public function tagsFor(array|string $entries, bool $includeDevClient = false): string
     {
         $entryPaths = is_array($entries) ? $entries : [$entries];

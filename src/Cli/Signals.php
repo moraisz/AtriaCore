@@ -28,6 +28,8 @@ final class Signals
     ) {}
 
     /**
+     * Whether the functions of ext-pcntl that listen() needs exist.
+     *
      * @internal Used by listen().
      */
     public static function supported(): bool
@@ -36,6 +38,8 @@ final class Signals
     }
 
     /**
+     * Starts to intercept Ctrl+C. Does nothing without ext-pcntl or when it already does.
+     *
      * @internal Called by CommandRunner before the command.
      */
     public function listen(): void
@@ -61,6 +65,9 @@ final class Signals
     }
 
     /**
+     * Gives Ctrl+C back its default effect, which is to end the process. interrupted() keeps its
+     * answer.
+     *
      * @internal Called by CommandRunner after the command.
      */
     public function restore(): void
@@ -71,6 +78,7 @@ final class Signals
         }
     }
 
+    /** Whether Ctrl+C was pressed. A long command checks it between steps, and stops when true. */
     public function interrupted(): bool
     {
         return $this->interrupted;

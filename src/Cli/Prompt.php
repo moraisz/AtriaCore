@@ -17,6 +17,8 @@ final class Prompt
     private readonly Closure $reader;
 
     /**
+     * Commands do not create it: they receive one in $this->prompt.
+     *
      * @param (Closure(string): (string|false))|null $reader Reads one answer for a prompt; injectable for tests.
      */
     public function __construct(
@@ -27,13 +29,15 @@ final class Prompt
         $this->reader = $reader ?? self::defaultReader(...);
     }
 
+    /** Whether there is someone to answer. When false, questions return their defaults unasked. */
     public function isInteractive(): bool
     {
         return $this->interactive;
     }
 
     /**
-     * Asks a yes/no question; an empty answer takes the default.
+     * Asks a yes/no question, again until the answer is one of them. An empty answer or the end of
+     * the input takes the default.
      */
     public function confirm(string $question, bool $default = false): bool
     {
