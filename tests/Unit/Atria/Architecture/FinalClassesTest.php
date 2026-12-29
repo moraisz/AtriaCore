@@ -5,14 +5,12 @@ declare(strict_types=1);
 namespace Tests\Unit\Atria\Architecture;
 
 use Atria\Http\Exceptions\HttpException;
+use Atria\Modules\Auth\Exceptions\AuthenticationException;
 use Tests\Fixtures\architecture\Nested\Deeper\OpenService;
 use Tests\Fixtures\architecture\Nested\Deeper\SecondOpenService;
 
-/** Namespaces under Atria\ where the rule already applies, with everything below them. */
-const CLOSED_NAMESPACES = ['Async', 'Cli', 'Database', 'Helpers', 'Http', 'System'];
-
 /** Concrete classes that exist to be specialized (docs/01-architecture.md). */
-const OPEN_CLASSES = [HttpException::class];
+const OPEN_CLASSES = [HttpException::class, AuthenticationException::class];
 
 /**
  * The classes declared in the files of a directory and its subdirectories, whatever
@@ -54,8 +52,8 @@ function openConcreteClassesIn(string $directory): array
     return $names;
 }
 
-test('every concrete class is final', function (string $namespace) {
-    $directory = __DIR__ . '/../../../../src/' . $namespace;
+test('every concrete class is final', function () {
+    $directory = __DIR__ . '/../../../../src';
     $violations = array_diff(openConcreteClassesIn($directory), OPEN_CLASSES);
 
     expect(classesDeclaredIn($directory))->not->toBeEmpty()
@@ -63,7 +61,7 @@ test('every concrete class is final', function (string $namespace) {
             'Every concrete class of the Core must be final, so mark as final: ' . implode(', ', $violations)
             . '. Only a class that applications are meant to extend may stay open, declared in OPEN_CLASSES.',
         );
-})->with(CLOSED_NAMESPACES);
+});
 
 test('the declared exceptions are open', function (string $class) {
     expect(new \ReflectionClass($class)->isFinal())->toBeFalse("{$class} is final: remove it from OPEN_CLASSES.");

@@ -6,15 +6,19 @@ namespace Atria\Modules\Mercure;
 
 use Atria\Modules\Mercure\Exceptions\MercureTransportException;
 
-class MercurePublisher
+final readonly class MercurePublisher
 {
-    /** @var callable(array<int, string>|string, string, bool, ?string, ?string, ?int): string */
-    private $publisher;
+    /** @var \Closure(array<int, string>|string, string, bool, ?string, ?string, ?int): string */
+    private \Closure $publisher;
 
+    /**
+     * @param (callable(array<int, string>|string, string, bool, ?string, ?string, ?int): string)|null $publisher
+     *     mercure_publish() by default.
+     */
     public function __construct(MercureConfig $config, ?callable $publisher = null)
     {
         $config->assertEnabled();
-        $this->publisher = $publisher ?? $this->defaultPublisher(...);
+        $this->publisher = $publisher !== null ? $publisher(...) : $this->defaultPublisher(...);
     }
 
     /**

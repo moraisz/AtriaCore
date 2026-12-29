@@ -56,8 +56,8 @@ What is accessible but is not public API has `@internal` and one line that says 
 on the class or on the method. It can change in any version. In a base class, the public
 methods that only the framework calls, such as `Controller::setRequest()`, are also `final`.
 
-`tests/Unit/Atria/Architecture/FinalClassesTest.php` fails when a concrete class of the
-namespaces it lists is not `final`.
+`tests/Unit/Atria/Architecture/FinalClassesTest.php` fails when a concrete class in
+`src/` is not `final`, except the two above.
 
 ## Dependency Direction
 

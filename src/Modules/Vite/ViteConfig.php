@@ -6,13 +6,13 @@ namespace Atria\Modules\Vite;
 
 use InvalidArgumentException;
 
-final class ViteConfig
+final readonly class ViteConfig
 {
     /** @param array<int, string> $entryPaths */
     public function __construct(
-        public readonly array $entryPaths,
-        public readonly string $basePath,
-        public readonly string $buildDir,
+        public array $entryPaths,
+        public string $basePath,
+        public string $buildDir,
     ) {
         if ($this->basePath === '' || $this->buildDir === '') {
             throw new InvalidArgumentException('Vite base path and build directory must be non-empty.');
@@ -44,10 +44,17 @@ final class ViteConfig
         return new self(array_values($entryPaths), $basePath, $buildDir);
     }
 
+    /**
+     * @internal Called by ViteManager.
+     */
     public function hotFile(): string
     {
         return $this->buildDir . '/hot';
     }
+
+    /**
+     * @internal Called by ViteManager.
+     */
     public function manifestFile(): string
     {
         return $this->buildDir . '/.vite/manifest.json';

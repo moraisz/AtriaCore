@@ -7,16 +7,16 @@ namespace Atria\Modules\Mercure;
 use InvalidArgumentException;
 use RuntimeException;
 
-final class MercureConfig
+final readonly class MercureConfig
 {
     private const MIN_KEY_BYTES = 32;
 
     public function __construct(
-        public readonly bool $enabled,
-        public readonly string $hubUrl,
-        public readonly string $subscribeJwtKey,
-        public readonly int $subscribeJwtTtl,
-        public readonly string $authorizationCookieDomain,
+        public bool $enabled,
+        public string $hubUrl,
+        public string $subscribeJwtKey,
+        public int $subscribeJwtTtl,
+        public string $authorizationCookieDomain,
     ) {
         if ($this->subscribeJwtTtl < 1) {
             throw new InvalidArgumentException('Mercure subscribe JWT TTL must be greater than zero.');
@@ -37,6 +37,9 @@ final class MercureConfig
         );
     }
 
+    /**
+     * @internal Called by MercureManager and MercurePublisher.
+     */
     public function assertEnabled(): void
     {
         if (!$this->enabled) {
@@ -44,6 +47,9 @@ final class MercureConfig
         }
     }
 
+    /**
+     * @internal Called by MercureManager.
+     */
     public function requireHubUrl(): string
     {
         $this->assertEnabled();
@@ -58,6 +64,8 @@ final class MercureConfig
     /**
      * Whoever knows the key can sign tokens for any topic, so a weak one is refused.
      * The error never contains the key.
+     *
+     * @internal Called by Config and MercureManager.
      */
     public function requireSubscribeJwtKey(): string
     {

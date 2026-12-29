@@ -13,8 +13,10 @@ use Atria\Modules\Auth\Exceptions\TooManyAttemptsException;
  * anyone could then lock the account of someone else.
  *
  * The `login_attempts` table has a row per attempt and key.
+ *
+ * @internal Created by AuthManager.
  */
-final class AttemptLimiter
+final readonly class AttemptLimiter
 {
     use AuthTables;
 
