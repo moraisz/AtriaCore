@@ -331,6 +331,21 @@ test('failed attempts block, expire and are cleared by an entry', function (stri
     expect($auth->query()->select(['id'])->from('login_attempts')->execute())->toHaveCount(4);
 })->with('drivers');
 
+test('an email that no database accepts is a wrong credential and counts for the limits', function (string $driver, string $email) {
+    $db = freshIntegrationDatabase($driver);
+    new Migrator(($db['queryBuilder'])(), $db['schema'], AUTH_MIGRATIONS)->run();
+    $auth = new AuthFixture(new CountingHasher(), $db['queryBuilder']);
+
+    $auth->fail(5, $email);
+
+    expect($auth->refusal($email))->toBeInstanceOf(TooManyAttemptsException::class)
+        ->and(fn() => $auth->manager->register('Ana', $email, 'twelve chars'))->toThrow(HttpException::class, 'The email address is invalid.')
+        ->and(fn() => $auth->manager->register("Ana\0", 'ana@example.com', 'twelve chars'))->toThrow(HttpException::class, 'The name must be valid text');
+})->with('drivers')->with([
+    'invalid UTF-8' => ["ana\xFF@example.com"],
+    'null byte' => ["ana@example.com\0"],
+]);
+
 test('every spelling of an email that the database matches shares its limit', function (string $driver, ?string $collation, string $variant) {
     $db = freshIntegrationDatabase($driver);
     new Migrator(($db['queryBuilder'])(), $db['schema'], AUTH_MIGRATIONS)->run();

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Atria\Database\Exceptions\QueryException;
 use Atria\Http\Response;
 use Atria\Modules\Auth\AuthConfig;
 use Atria\Modules\Auth\Data\AuthenticatedPrincipal;
@@ -61,27 +62,47 @@ test('wrong credentials are refused without creating a login', function (string 
     'unknown email' => ['bob@example.com', 'secret'],
 ]);
 
-test('an unknown email costs the same password check as a known one', function () {
+test('a login that is not committed sends no cookie', function () {
+    $auth = new AuthFixture();
+    $auth->addUser();
+    // A deferred foreign key is only checked by the COMMIT
+    $auth->query()->statement('CREATE TABLE audit (login_id INTEGER REFERENCES users(id) DEFERRABLE INITIALLY DEFERRED)');
+    $auth->query()->statement('CREATE TRIGGER audit AFTER INSERT ON logins BEGIN INSERT INTO audit VALUES (-1); END');
+    $response = new Response();
+
+    expect(fn() => $auth->manager->attempt(AuthFixture::request(), $response, 'ana@example.com', 'secret'))
+        ->toThrow(QueryException::class)
+        ->and($response->getCookies())->toBe([]);
+});
+
+test('a wrong password costs the same work for an unknown email and for an account of any cost', function (?string $storedHash) {
     $hasher = new class extends PasswordHasher {
-        /** @var list<string> */
-        public array $checked = [];
+        public int $rounds = 0;
 
         public function verify(string $password, string $hash): bool
         {
-            $this->checked[] = $hash;
+            // The first field of a bcrypt hash after its version is the base-2 logarithm of its rounds
+            $this->rounds += 2 ** (int) explode('$', $hash)[2];
 
             return parent::verify($password, $hash);
         }
     };
     $auth = new AuthFixture($hasher);
+    if ($storedHash !== null) {
+        $auth->query()->insertInto('users', ['email', 'password_hash'])->values(['ana@example.com', $storedHash])->execute();
+    }
 
-    expect(fn() => $auth->enter('bob@example.com'))->toThrow(InvalidCredentialsException::class);
-
-    // A hash that needs no rehash has the algorithm and the cost of a new password
-    expect($hasher->checked)->toHaveCount(1)
-        ->and(password_get_info($hasher->checked[0])['algoName'])->toBe('bcrypt')
-        ->and(password_needs_rehash($hasher->checked[0], PASSWORD_DEFAULT))->toBeFalse();
-});
+    expect(fn() => $auth->enter(password: 'wrong'))->toThrow(InvalidCredentialsException::class)
+        ->and($hasher->rounds)->toBe(4096)
+        // What new passwords cost
+        ->and(password_get_info(password_hash('secret', PASSWORD_DEFAULT))['options'])->toBe(['cost' => 12]);
+})->with([
+    'unknown email' => [null],
+    'cost 4' => [password_hash('secret', PASSWORD_BCRYPT, ['cost' => 4])],
+    'cost 10' => [password_hash('secret', PASSWORD_BCRYPT, ['cost' => 10])],
+    'cost 10, written by another language' => [str_replace('$2y$', '$2b$', password_hash('secret', PASSWORD_BCRYPT, ['cost' => 10]))],
+    'cost 12' => [password_hash('secret', PASSWORD_BCRYPT, ['cost' => 12])],
+]);
 
 test('entering updates an old password hash', function () {
     $auth = new AuthFixture();
