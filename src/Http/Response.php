@@ -201,12 +201,31 @@ class Response
     public function mercureAuthorization(array|string $topics, ?int $ttl = null): self
     {
         $mercureManager = $this->mercureManager();
-        $cookieTtl = $ttl ?? $mercureManager->subscribeJwtTtl();
 
+        return $this->setMercureCookie(
+            $mercureManager,
+            $mercureManager->subscribeToken($topics, $ttl),
+            time() + ($ttl ?? $mercureManager->subscribeJwtTtl()),
+        );
+    }
+
+    /**
+     * Makes the browser drop the cookie of mercureAuthorization(), such as when the user
+     * leaves. A copy of its token stays valid until it expires. Does nothing without Mercure.
+     */
+    public function clearMercureAuthorization(): self
+    {
+        return $this->mercureManager?->isEnabled() === true
+            ? $this->setMercureCookie($this->mercureManager, '', 1)
+            : $this;
+    }
+
+    private function setMercureCookie(MercureManager $mercureManager, string $token, int $expires): self
+    {
         return $this->setCookie(
             'mercureAuthorization',
-            $mercureManager->subscribeToken($topics, $ttl),
-            time() + $cookieTtl,
+            $token,
+            $expires,
             $mercureManager->hubPath(),
             $mercureManager->authorizationCookieDomain(),
             secure: $mercureManager->shouldUseSecureCookie($this->requestContext),
