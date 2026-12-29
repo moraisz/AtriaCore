@@ -10,9 +10,10 @@ use InvalidArgumentException;
 final readonly class ViteConfig
 {
     /**
-     * Checks that nothing is empty, but not whether the files exist.
+     * Checks that no path is empty, but not whether the files exist.
      *
      * @param array<int, string> $entryPaths Entries that ViteManager::tags() loads, as in the manifest.
+     *                                       The list can be empty.
      * @param string $basePath URL prefix of the assets. It is joined to their paths as it is, so it
      *                         must end with a slash.
      * @param string $buildDir Directory where Vite writes the build and the `hot` file is.

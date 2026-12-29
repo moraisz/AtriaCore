@@ -25,7 +25,8 @@ final readonly class AuthConfig
     ];
 
     /**
-     * Checks the options. Names in the messages are those of config/auth.php.
+     * Checks the options. The messages use the names of config/auth.php, except those about the
+     * cookie.
      *
      * @param string $cookieSameSite Lax, Strict or None.
      * @param string $redirectGuestTo Where AuthMiddleware sends a browser without a login.

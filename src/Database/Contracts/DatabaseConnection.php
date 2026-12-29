@@ -28,8 +28,9 @@ interface DatabaseConnection
     public function disconnect(): void;
 
     /**
-     * Returns the driver's own connection, or null when there is none to give. The type depends on
-     * the driver, so code that uses it works with only one of them.
+     * Returns what the driver uses to reach the database, so code that uses it works with only
+     * some drivers. PostgreSQL and MySQL return the internal ConnectionLink of the caller's open
+     * transaction, or null outside one. SQLite returns its SQLite3 object, or null when not connected.
      */
     public function getConnection(): mixed;
 

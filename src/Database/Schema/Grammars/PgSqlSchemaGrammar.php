@@ -7,7 +7,8 @@ namespace Atria\Database\Schema\Grammars;
 use Atria\Database\Schema\ColumnDefinition;
 
 /**
- * PostgreSQL dialect.
+ * PostgreSQL dialect. JSON columns are JSONB, and dropping every table uses CASCADE instead of
+ * turning the foreign keys off.
  *
  * @internal Created by Config for the driver of config/database.php.
  */
