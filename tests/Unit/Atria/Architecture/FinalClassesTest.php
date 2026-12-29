@@ -9,7 +9,7 @@ use Atria\Modules\Auth\Exceptions\AuthenticationException;
 use Tests\Fixtures\architecture\Nested\Deeper\OpenService;
 use Tests\Fixtures\architecture\Nested\Deeper\SecondOpenService;
 
-/** Concrete classes that exist to be specialized (docs/01-architecture.md). */
+/** Concrete classes that exist to be specialized (docs/enUS/01-architecture.md). */
 const OPEN_CLASSES = [HttpException::class, AuthenticationException::class];
 
 /**
