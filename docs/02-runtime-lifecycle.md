@@ -32,13 +32,66 @@ For each request, the runtime follows this sequence:
 5. Resolve route middleware and the controller through the container.
 6. Execute middleware around the route callback.
 7. Send the resulting `Atria\Http\Response`.
-8. Route any exception through `HttpExceptionHandler`. A 5xx is written with `error_log()`
-   (class, message, file, line, trace without arguments, and causes) and the client
-   receives only a generic message, even after a form; a 4xx is not logged and its message
-   is sent, or stored in the session when a form is sent back to its page. The log has the
-   message as it is, so exceptions must not carry personal data or secrets.
+8. Route any exception through the [exception handler](#exception-handler). With the default
+   one, `HttpExceptionHandler`, a 5xx is written with `error_log()` (class, message, file,
+   line, trace without arguments, and causes) and the client receives only a generic
+   message, even after a form; a 4xx is not logged and its message is sent, or stored in the
+   session when a form is sent back to its page. The log has the message as it is, so
+   exceptions must not carry personal data or secrets.
 9. Close the session, if the request opened one, and release request-scoped state in a
    `finally` block.
+
+## Exception Handler
+
+An application controls its error responses, such as a 500 page or a report to an external
+service, with its own `Atria\Http\Contracts\ExceptionHandler`. It can receive
+`Atria\Http\HttpExceptionHandler`, the default one, in the constructor and delegate what it
+does not want to change:
+
+```php
+namespace App\Exceptions;
+
+use Atria\Http\Contracts\ExceptionHandler;
+use Atria\Http\Exceptions\HttpException;
+use Atria\Http\HttpExceptionHandler;
+use Atria\Http\Request;
+use Atria\Http\Response;
+
+final class AppExceptionHandler implements ExceptionHandler
+{
+    public function __construct(private readonly HttpExceptionHandler $default) {}
+
+    public function handle(\Throwable $exception, ?Request $request): Response
+    {
+        // Logs a 5xx and builds the usual response
+        $response = $this->default->handle($exception, $request);
+
+        if ($exception instanceof HttpException || !$request?->acceptsHtml()) {
+            return $response;
+        }
+
+        return new Response()->html('<h1>Something went wrong</h1>', $response->getStatusCode());
+    }
+}
+```
+
+Register it in `config/container.php`:
+
+```php
+'singletons' => [
+    ExceptionHandler::class => AppExceptionHandler::class,
+],
+```
+
+- Type the constructor parameter as `HttpExceptionHandler`. `ExceptionHandler` is the
+  application's own handler, which would need itself to be built.
+- `$request` is null when the request itself could not be read.
+- An application handler that does not delegate also decides what is logged. The trace
+  returned by `getTraceAsString()` can include call arguments, such as passwords and tokens:
+  do not log it or send it to another service. The default handler omits the arguments.
+- If the handler throws or cannot be built, the default one answers the original exception,
+  and both exceptions are logged, even when the original is a 4xx. The worker continues with
+  the next request.
 
 ## Sessions
 
