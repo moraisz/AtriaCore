@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/AtriaLogo.png" alt="Atria PHP Framework" width="720">
+  <img src="docs/assets/AtriaLogo.png" alt="Atria PHP Framework" width="720">
 </p>
 
 # Atria Core
