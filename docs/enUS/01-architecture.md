@@ -19,7 +19,7 @@ and user-facing recipes belong in Atria.
 ```text
 AtriaCore/
 ├── bin/          Composer CLI entry point
-├── docs/         Contributor documentation
+├── docs/         Contributor documentation (enUS/) and its images (assets/)
 ├── resources/    Package resources and stubs
 ├── src/          Atria\ runtime source code
 └── tests/        Pest unit and feature tests
