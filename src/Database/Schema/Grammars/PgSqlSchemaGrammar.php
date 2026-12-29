@@ -6,7 +6,10 @@ namespace Atria\Database\Schema\Grammars;
 
 use Atria\Database\Schema\ColumnDefinition;
 
-class PgSqlSchemaGrammar extends SchemaGrammar
+/**
+ * @internal Created by Config for the driver of config/database.php.
+ */
+final class PgSqlSchemaGrammar extends SchemaGrammar
 {
     protected function type(ColumnDefinition $column): string
     {

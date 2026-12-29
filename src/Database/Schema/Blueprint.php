@@ -7,7 +7,7 @@ namespace Atria\Database\Schema;
 /**
  * Dialect-neutral table definition compiled by a SchemaGrammar.
  */
-class Blueprint
+final class Blueprint
 {
     /** @var array<int, ColumnDefinition> */
     private array $columns = [];
@@ -15,6 +15,9 @@ class Blueprint
     /** @var array<int, array{name: string, columns: array<int, string>, unique: bool}> */
     private array $indexes = [];
 
+    /**
+     * @internal Created by Schema::create().
+     */
     public function __construct(public readonly string $table) {}
 
     /**
@@ -103,13 +106,19 @@ class Blueprint
         $this->addIndex($columns, $name, true);
     }
 
-    /** @return array<int, ColumnDefinition> */
+    /**
+     * @internal Called by SchemaGrammar.
+     * @return array<int, ColumnDefinition>
+     */
     public function columns(): array
     {
         return $this->columns;
     }
 
-    /** @return array<int, array{name: string, columns: array<int, string>, unique: bool}> */
+    /**
+     * @internal Called by SchemaGrammar.
+     * @return array<int, array{name: string, columns: array<int, string>, unique: bool}>
+     */
     public function indexes(): array
     {
         return $this->indexes;

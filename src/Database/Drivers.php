@@ -17,7 +17,10 @@ use Atria\Database\Schema\Grammars\PgSqlSchemaGrammar;
 use Atria\Database\Schema\Grammars\SchemaGrammar;
 use Atria\Database\Schema\Grammars\SqliteSchemaGrammar;
 
-class Drivers
+/**
+ * @internal Used by Config.
+ */
+final class Drivers
 {
     private const MYSQL = [
         'connection' => MySqlConnection::class,

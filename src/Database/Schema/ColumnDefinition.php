@@ -7,7 +7,7 @@ namespace Atria\Database\Schema;
 /**
  * A column declared on a Blueprint. Columns are NOT NULL unless nullable().
  */
-class ColumnDefinition
+final class ColumnDefinition
 {
     public bool $nullable = false;
     public bool $hasDefault = false;
@@ -19,6 +19,7 @@ class ColumnDefinition
     public ?string $onDelete = null;
 
     /**
+     * @internal Created by Blueprint.
      * @param array<string, int> $parameters Type parameters such as length, precision and scale.
      */
     public function __construct(

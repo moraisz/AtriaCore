@@ -37,8 +37,8 @@ final class PgSqlLink implements ConnectionLink
     private bool $prepares = true;
 
     private function __construct(
-        private Connection $connection,
-        private EventLoop $loop,
+        private readonly Connection $connection,
+        private readonly EventLoop $loop,
         private readonly int $connectedAt,
     ) {}
 

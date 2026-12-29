@@ -6,7 +6,10 @@ namespace Atria\Database\Schema\Grammars;
 
 use Atria\Database\Schema\ColumnDefinition;
 
-class MySqlSchemaGrammar extends SchemaGrammar
+/**
+ * @internal Created by Config for the driver of config/database.php.
+ */
+final class MySqlSchemaGrammar extends SchemaGrammar
 {
     protected function type(ColumnDefinition $column): string
     {

@@ -9,7 +9,7 @@ use RuntimeException;
 /**
  * Database error raised by every driver, with the SQLSTATE of the failure.
  */
-class QueryException extends RuntimeException
+final class QueryException extends RuntimeException
 {
     public function __construct(
         string $message,

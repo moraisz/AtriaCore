@@ -82,8 +82,11 @@ connection, a query builder and a schema grammar:
 | `mysql`, `mariadb` | `MySqlConnection` (non-blocking queries, pooled; `charset` defaults to `utf8mb4`) | `mysqli` |
 | `sqlite` | `SqliteConnection` (`database` is a file path or `:memory:`; enables foreign keys) | `sqlite3` (bundled with PHP images) |
 
-An application can use its own connection or query builder
-([Replacing Core services](02-runtime-lifecycle.md#replacing-core-services)).
+The set of drivers is closed. Applications use `DatabaseConnection`, `QueryBuilder`, `Schema`,
+`Model` and `Migration`; the classes behind them, such as the connections of the table,
+`SqlQueryBuilder` and `SchemaGrammar`, are `@internal` and can change in any version. An
+application can still register its own `DatabaseConnection` or `QueryBuilder`, written against
+the contract ([Replacing Core services](02-runtime-lifecycle.md#replacing-core-services)).
 
 Atria Core does not use PDO. Each driver talks to its database through the native PHP
 extension and fails at construction with a clear message when the extension is missing.
@@ -208,18 +211,17 @@ Upgrading to 2.0:
   update `catch` blocks and read the SQLSTATE with `sqlState()`.
 - `getConnection()` no longer returns `PDO`: PostgreSQL and MySQL return the
   `ConnectionLink` of the caller's open transaction (or null), SQLite its `SQLite3` object.
-- `PdoConnection` was removed: custom drivers extend `PooledConnection` with a
-  `ConnectionLink`, or implement `DatabaseConnection` directly.
-- Custom schema grammars implement `compileListTables()`, `compileListColumns()` and
-  `compileDropAll()`.
+- `PdoConnection` was removed, and applications can no longer extend the connections, query
+  builders and schema grammars of the Core. A custom connection implements
+  `DatabaseConnection`, and a custom query builder implements `QueryBuilder`.
 - `Migrator::run()` and `rollback()` return the migrations they handled instead of printing them.
 - The PHP session starts lazily: code reading `$_SESSION` directly must go through
   `Atria\Http\Session` (see the runtime lifecycle).
 
-New drivers should provide a connection (a `PooledConnection` with its `ConnectionLink`
-when the database supports asynchronous queries), a `SqlQueryBuilder` and a
-`SchemaGrammar`, be registered through `Drivers`, and be added to the `drivers` dataset
-in `tests/Integration/Database/DriverTest.php` (and to `ConcurrencyTest` when pooled).
+A new driver is added in the Core itself. It needs a connection (a `PooledConnection` with its
+`ConnectionLink` when the database supports asynchronous queries), a `SqlQueryBuilder` and a
+`SchemaGrammar`, an entry in `Drivers`, and a place in the `drivers` dataset in
+`tests/Integration/Database/DriverTest.php` (and in `ConcurrencyTest` when pooled).
 
 Upgrading from the PostgreSQL-only layer: `DatabaseConnection` gained `inTransaction()`
 and `lastInsertId()`, `QueryBuilder` gained `affected()` and `transaction()`, and

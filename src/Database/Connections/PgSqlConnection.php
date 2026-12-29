@@ -11,8 +11,10 @@ use Atria\Database\Result;
 /**
  * PostgreSQL through ext-pgsql. Connecting and waiting for results never
  * block the thread, so queries inside Task::concurrently() run at the same time.
+ *
+ * @internal Created by Config for the driver of config/database.php.
  */
-class PgSqlConnection extends PooledConnection implements PreparesQueries
+final class PgSqlConnection extends PooledConnection implements PreparesQueries
 {
     protected function requiredExtension(): string
     {

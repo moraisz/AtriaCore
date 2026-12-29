@@ -9,7 +9,7 @@ use Tests\Fixtures\architecture\Nested\Deeper\OpenService;
 use Tests\Fixtures\architecture\Nested\Deeper\SecondOpenService;
 
 /** Namespaces under Atria\ where the rule already applies, with everything below them. */
-const CLOSED_NAMESPACES = ['Async', 'Cli', 'Helpers', 'Http', 'System'];
+const CLOSED_NAMESPACES = ['Async', 'Cli', 'Database', 'Helpers', 'Http', 'System'];
 
 /** Concrete classes that exist to be specialized (docs/01-architecture.md). */
 const OPEN_CLASSES = [HttpException::class];

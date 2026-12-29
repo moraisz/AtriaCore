@@ -9,8 +9,10 @@ use Atria\Database\Contracts\ConnectionLink;
 /**
  * MySQL and MariaDB through ext-mysqli. Queries inside Task::concurrently() run at
  * the same time on separate connections; see MySqlLink for the details.
+ *
+ * @internal Created by Config for the driver of config/database.php.
  */
-class MySqlConnection extends PooledConnection
+final class MySqlConnection extends PooledConnection
 {
     private ?MySqlPoller $poller = null;
 

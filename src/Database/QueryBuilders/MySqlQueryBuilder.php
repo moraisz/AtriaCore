@@ -7,15 +7,17 @@ namespace Atria\Database\QueryBuilders;
 /**
  * MySQL/MariaDB dialect. Without RETURNING, a single-row INSERT is read back
  * through its generated `id`; explicit returning() calls are rejected.
+ *
+ * @internal Registered by Config for the driver of config/database.php.
  */
-class MySqlQueryBuilder extends SqlQueryBuilder
+final class MySqlQueryBuilder extends SqlQueryBuilder
 {
     protected function supportsReturning(): bool
     {
         return false;
     }
 
-    protected function unboundedLimit(): ?string
+    protected function unboundedLimit(): string
     {
         return '18446744073709551615';
     }

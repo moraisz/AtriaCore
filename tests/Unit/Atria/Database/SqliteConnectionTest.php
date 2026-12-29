@@ -5,22 +5,13 @@ declare(strict_types=1);
 use Atria\Database\Connections\SqliteConnection;
 use Atria\Database\Exceptions\QueryException;
 
-final class ClockedSqliteConnection extends SqliteConnection
-{
-    public int $clock = 1_000;
-
-    protected function now(): int
-    {
-        return $this->clock;
-    }
-}
-
 /**
  * @param array<string, mixed> $config
+ * @param (Closure(): int)|null $clock
  */
-function memorySqlite(array $config = []): ClockedSqliteConnection
+function memorySqlite(array $config = [], ?Closure $clock = null): SqliteConnection
 {
-    $db = new ClockedSqliteConnection($config + ['database' => ':memory:']);
+    $db = new SqliteConnection($config + ['database' => ':memory:'], $clock);
     $db->execute('CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT)');
 
     return $db;
@@ -46,13 +37,16 @@ test('reset rolls back a leaked transaction and keeps the connection', function 
 });
 
 test('reset recycles the connection after max_lifetime', function () {
-    $db = memorySqlite(['max_lifetime' => 60]);
+    $now = 1_000;
+    $db = memorySqlite(['max_lifetime' => 60], function () use (&$now): int {
+        return $now;
+    });
 
-    $db->clock += 59;
+    $now += 59;
     $db->reset();
     expect($db->isConnected())->toBeTrue();
 
-    $db->clock += 1;
+    $now += 1;
     $db->reset();
     expect($db->isConnected())->toBeFalse();
 });

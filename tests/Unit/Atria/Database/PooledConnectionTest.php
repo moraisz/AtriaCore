@@ -124,6 +124,14 @@ final class FakePooledConnection extends PooledConnection
     /** @var list<QueryException> Failures handed to the next opened link. */
     public array $nextLinkFailures = [];
 
+    /**
+     * @param array<string, mixed> $config
+     */
+    public function __construct(array $config = [])
+    {
+        parent::__construct($config, clock: fn(): int => $this->clock);
+    }
+
     protected function requiredExtension(): ?string
     {
         return null;
@@ -137,11 +145,6 @@ final class FakePooledConnection extends PooledConnection
         $this->opened[] = $link;
 
         return $link;
-    }
-
-    protected function now(): int
-    {
-        return $this->clock;
     }
 }
 

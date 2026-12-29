@@ -8,11 +8,14 @@ use Atria\Database\Contracts\DatabaseConnection;
 use Atria\Database\Schema\Grammars\SchemaGrammar;
 use Closure;
 
-class Schema
+final class Schema
 {
+    /**
+     * @internal Created by Config.
+     */
     public function __construct(
-        private DatabaseConnection $connection,
-        private SchemaGrammar $grammar,
+        private readonly DatabaseConnection $connection,
+        private readonly SchemaGrammar $grammar,
     ) {}
 
     /**
