@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Atria\Cli;
 
+use Atria\Cli\AbstractClasses\Command;
 use Atria\System\Container;
 use Atria\Cli\Exceptions\InvalidInputException;
 use Closure;
@@ -13,6 +14,8 @@ use Throwable;
 /**
  * Runs `atria` commands: finds the command, parses its input, handles the
  * global options and turns failures into readable messages and exit codes.
+ *
+ * @internal Created by Config and run by App::handleCommand().
  */
 final class CommandRunner
 {

@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace Atria\Http;
 
+use Atria\Http\Contracts\ExceptionHandler;
 use Atria\Http\Exceptions\HttpException;
 use Atria\Modules\Mercure\Exceptions\MercureTransportException;
 
-final class HttpExceptionHandler
+/**
+ * The default exception handler. An application's own handler can receive it in the
+ * constructor and delegate to it.
+ */
+final class HttpExceptionHandler implements ExceptionHandler
 {
     /** The client only sees these: the exception goes to the log */
     private const array SERVER_ERRORS = [
@@ -26,15 +31,41 @@ final class HttpExceptionHandler
 
     public function handle(\Throwable $exception, ?Request $request): Response
     {
-        $statusCode = match (true) {
+        if ($this->statusCode($exception) >= 500) {
+            ExceptionLog::write($exception);
+        }
+
+        return $this->respond($exception, $request);
+    }
+
+    /**
+     * Answers when the registered handler, usually the application's, failed. Logs that failure
+     * and the original exception, whatever its status, because it may not have been reported.
+     *
+     * @internal Used by Atria\System\App.
+     */
+    public function handleAfterFailure(\Throwable $failure, \Throwable $exception, ?Request $request): Response
+    {
+        ExceptionLog::write($failure, 'The exception handler failed.');
+        ExceptionLog::write($exception, 'Original exception:');
+
+        return $this->respond($exception, $request);
+    }
+
+    private function statusCode(\Throwable $exception): int
+    {
+        return match (true) {
             $exception instanceof MercureTransportException => 502,
             $exception instanceof HttpException => $exception->getStatusCode(),
             default => 500,
         };
+    }
+
+    private function respond(\Throwable $exception, ?Request $request): Response
+    {
+        $statusCode = $this->statusCode($exception);
 
         if ($statusCode >= 500) {
-            error_log($this->describe($exception));
-
             return new Response()->json([
                 'error' => self::SERVER_ERRORS[$statusCode] ?? self::SERVER_ERRORS[500],
             ], $statusCode);
@@ -58,36 +89,6 @@ final class HttpExceptionHandler
         }
 
         return $response;
-    }
-
-    /**
-     * Describes the exception and what caused it. getTraceAsString() is not used because it
-     * includes the arguments of the calls, which may be passwords or tokens.
-     */
-    private function describe(\Throwable $exception): string
-    {
-        $description = sprintf(
-            '%s: %s in %s:%d',
-            $exception::class,
-            $exception->getMessage(),
-            $exception->getFile(),
-            $exception->getLine(),
-        );
-
-        foreach ($exception->getTrace() as $index => $frame) {
-            $description .= sprintf(
-                "\n#%d %s: %s%s%s()",
-                $index,
-                isset($frame['file'], $frame['line']) ? "{$frame['file']}:{$frame['line']}" : '[internal function]',
-                $frame['class'] ?? '',
-                $frame['type'] ?? '',
-                $frame['function'],
-            );
-        }
-
-        $previous = $exception->getPrevious();
-
-        return $previous === null ? $description : "$description\nCaused by {$this->describe($previous)}";
     }
 
     private function redirectPath(Request $request): string

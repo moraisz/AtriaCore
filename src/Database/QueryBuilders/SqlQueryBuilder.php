@@ -2,62 +2,60 @@
 
 declare(strict_types=1);
 
-namespace Atria\Database\AbstractClasses;
+namespace Atria\Database\QueryBuilders;
 
 use Atria\Database\Contracts\QueryBuilder;
 use Atria\Database\Contracts\DatabaseConnection;
 use Atria\Database\Contracts\PreparesQueries;
 
+/**
+ * @internal Extended by the query builder of each driver and used by AuthManager; applications use the QueryBuilder contract.
+ */
 abstract class SqlQueryBuilder implements QueryBuilder
 {
-    protected DatabaseConnection $dbConnection;
-
     /** @var array<int, string> */
-    protected array $select = [];
-    protected string $from = '';
-    protected string $insertTable = '';
+    private array $select = [];
+    private string $from = '';
+    private string $insertTable = '';
     /** @var array<int, string> */
-    protected array $insertColumns = [];
+    private array $insertColumns = [];
     /** @var array<int, array<int, mixed>> */
-    protected array $insertValues = [];
-    protected string $updateTable = '';
+    private array $insertValues = [];
+    private string $updateTable = '';
     /** @var array<int, string> */
-    protected array $updateData = [];
-    protected string $createTable = '';
+    private array $updateData = [];
+    private string $createTable = '';
     /** @var array<string, string> */
-    protected array $createColumns = [];
-    protected string $deleteFrom = '';
-    protected string $dropTable = '';
+    private array $createColumns = [];
+    private string $deleteFrom = '';
+    private string $dropTable = '';
     /** @var array<int, array<string, mixed>> */
-    protected array $where = [];
+    private array $where = [];
     /** @var array<int, string> */
-    protected array $returning = [];
+    private array $returning = [];
     /** @var array<int, mixed> */
-    protected array $bindings = [];
+    private array $bindings = [];
     /** @var array<int, string> */
-    protected array $joins = [];
+    private array $joins = [];
     /** @var array<int, string> */
-    protected array $orderBy = [];
-    protected ?int $limit = null;
-    protected ?int $offset = null;
+    private array $orderBy = [];
+    private ?int $limit = null;
+    private ?int $offset = null;
     private bool $prepared = false;
 
-    /** @var array<int, string> Valid comparison operators accepted by where(). Override in a subclass to extend/restrict. */
-    protected const VALID_OPERATORS = ['=', '!=', '<', '>', '<=', '>=', 'LIKE', 'IN', 'NOT IN'];
+    /** @var array<int, string> Valid comparison operators accepted by where(). */
+    private const VALID_OPERATORS = ['=', '!=', '<', '>', '<=', '>=', 'LIKE', 'IN', 'NOT IN'];
 
     /** @var array<int, string> Valid operators accepted by join() and leftJoin(). */
     private const VALID_JOIN_OPERATORS = ['=', '!=', '<>', '<', '>', '<=', '>='];
 
-    public function __construct(DatabaseConnection $dbConnection)
-    {
-        $this->dbConnection = $dbConnection;
-    }
+    public function __construct(protected readonly DatabaseConnection $dbConnection) {}
 
     /**
      * Resets all internal query state so the same instance can be reused
      * to build a new query.
      */
-    protected function reset(): void
+    private function reset(): void
     {
         $this->select = [];
         $this->from = '';
@@ -97,7 +95,7 @@ abstract class SqlQueryBuilder implements QueryBuilder
 
     public function where(string $column, string $operator, mixed $value): self
     {
-        if (!in_array($operator, static::VALID_OPERATORS, true)) {
+        if (!in_array($operator, self::VALID_OPERATORS, true)) {
             throw new \InvalidArgumentException("Invalid operator: {$operator}");
         }
 
@@ -260,10 +258,10 @@ abstract class SqlQueryBuilder implements QueryBuilder
 
     // ---------------------------------------------------------------
     // Reusable clause builders — shared SQL syntax across dialects.
-    // Subclasses compose these inside their own getQuery() implementation.
+    // getQuery() composes them.
     // ---------------------------------------------------------------
 
-    protected function buildSelectClause(): string
+    private function buildSelectClause(): string
     {
         if (empty($this->select) || !$this->from) {
             return '';
@@ -278,7 +276,7 @@ abstract class SqlQueryBuilder implements QueryBuilder
         return $sql;
     }
 
-    protected function buildUpdateClause(): string
+    private function buildUpdateClause(): string
     {
         if (!$this->updateTable || empty($this->updateData)) {
             return '';
@@ -287,7 +285,7 @@ abstract class SqlQueryBuilder implements QueryBuilder
         return "UPDATE {$this->updateTable} SET " . implode(', ', $this->updateData);
     }
 
-    protected function buildDeleteClause(): string
+    private function buildDeleteClause(): string
     {
         if (!$this->deleteFrom) {
             return '';
@@ -296,7 +294,7 @@ abstract class SqlQueryBuilder implements QueryBuilder
         return "DELETE FROM {$this->deleteFrom}";
     }
 
-    protected function buildWhereClause(): string
+    private function buildWhereClause(): string
     {
         if (empty($this->where)) {
             return '';
@@ -324,7 +322,7 @@ abstract class SqlQueryBuilder implements QueryBuilder
         return 'WHERE ' . implode(' ', $conditions);
     }
 
-    protected function buildOrderByLimitOffsetClause(): string
+    private function buildOrderByLimitOffsetClause(): string
     {
         $sql = '';
 
@@ -353,7 +351,7 @@ abstract class SqlQueryBuilder implements QueryBuilder
         return null;
     }
 
-    protected function buildInsertClause(): string
+    private function buildInsertClause(): string
     {
         if (!$this->insertTable || empty($this->insertColumns)) {
             return '';
@@ -371,7 +369,7 @@ abstract class SqlQueryBuilder implements QueryBuilder
         return $sql . ' ' . implode(', ', $valueGroups);
     }
 
-    protected function buildCreateTableClause(): string
+    private function buildCreateTableClause(): string
     {
         if (!$this->createTable || empty($this->createColumns)) {
             return '';
@@ -385,7 +383,7 @@ abstract class SqlQueryBuilder implements QueryBuilder
         return "CREATE TABLE IF NOT EXISTS {$this->createTable} (" . implode(', ', $cols) . ')';
     }
 
-    protected function buildDropTableClause(): string
+    private function buildDropTableClause(): string
     {
         if (!$this->dropTable) {
             return '';
@@ -420,7 +418,7 @@ abstract class SqlQueryBuilder implements QueryBuilder
      * Makes the next execute() or first() reuse the plan of the query where the driver can
      * keep one. Only for a query that runs on almost every request with the same text.
      *
-     * @internal
+     * @internal Called by AuthManager for the query that identifies the login.
      */
     public function prepared(): static
     {
@@ -465,7 +463,7 @@ abstract class SqlQueryBuilder implements QueryBuilder
      *
      * @return array<int, array<string, mixed>>
      */
-    protected function executeInsertWithoutReturning(): array
+    private function executeInsertWithoutReturning(): array
     {
         $table = $this->insertTable;
         $singleRow = count($this->insertValues) === 1;
@@ -523,7 +521,7 @@ abstract class SqlQueryBuilder implements QueryBuilder
         return true;
     }
 
-    protected function buildReturningClause(bool $defaultInsertReturning = false): string
+    private function buildReturningClause(bool $defaultInsertReturning = false): string
     {
         if (!$this->supportsReturning()) {
             if ($this->returning !== []) {
@@ -546,7 +544,7 @@ abstract class SqlQueryBuilder implements QueryBuilder
 
     /**
      * Returns the raw SQL query string built so far. Dialects adjust it through
-     * supportsReturning() and buildOrderByLimitOffsetClause().
+     * supportsReturning() and unboundedLimit().
      */
     public function getQuery(): string
     {

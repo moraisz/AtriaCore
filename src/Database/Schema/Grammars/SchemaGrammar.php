@@ -7,6 +7,9 @@ namespace Atria\Database\Schema\Grammars;
 use Atria\Database\Schema\Blueprint;
 use Atria\Database\Schema\ColumnDefinition;
 
+/**
+ * @internal Extended by the grammar of each driver and used by Schema.
+ */
 abstract class SchemaGrammar
 {
     /**
@@ -83,7 +86,7 @@ abstract class SchemaGrammar
         return '"' . str_replace('"', '""', $name) . '"';
     }
 
-    protected function compileColumn(ColumnDefinition $column): string
+    private function compileColumn(ColumnDefinition $column): string
     {
         $sql = "{$column->name} {$this->type($column)}";
 
@@ -106,7 +109,7 @@ abstract class SchemaGrammar
         return $sql;
     }
 
-    protected function compileForeignKey(ColumnDefinition $column): string
+    private function compileForeignKey(ColumnDefinition $column): string
     {
         $sql = "FOREIGN KEY ({$column->name}) REFERENCES {$column->referencesTable}({$column->referencesColumn})";
 
@@ -120,7 +123,7 @@ abstract class SchemaGrammar
     /**
      * @param array<int, string> $columns
      */
-    protected function compileIndex(string $table, string $name, array $columns, bool $unique): string
+    private function compileIndex(string $table, string $name, array $columns, bool $unique): string
     {
         $type = $unique ? 'UNIQUE INDEX' : 'INDEX';
 
@@ -141,7 +144,7 @@ abstract class SchemaGrammar
         return '';
     }
 
-    protected function defaultValue(mixed $value): string
+    private function defaultValue(mixed $value): string
     {
         return match (true) {
             $value === null => 'NULL',

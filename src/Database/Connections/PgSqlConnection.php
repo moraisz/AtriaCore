@@ -4,16 +4,17 @@ declare(strict_types=1);
 
 namespace Atria\Database\Connections;
 
-use Atria\Database\AbstractClasses\PooledConnection;
 use Atria\Database\Contracts\ConnectionLink;
 use Atria\Database\Contracts\PreparesQueries;
 use Atria\Database\Result;
 
 /**
  * PostgreSQL through ext-pgsql. Connecting and waiting for results never
- * block the thread, so queries inside Async::concurrently() run at the same time.
+ * block the thread, so queries inside Task::concurrently() run at the same time.
+ *
+ * @internal Created by Config for the driver of config/database.php.
  */
-class PgSqlConnection extends PooledConnection implements PreparesQueries
+final class PgSqlConnection extends PooledConnection implements PreparesQueries
 {
     protected function requiredExtension(): string
     {

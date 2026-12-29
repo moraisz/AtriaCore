@@ -13,7 +13,7 @@ use PgSql\Result as PgResult;
 
 /**
  * One ext-pgsql connection driven without blocking the thread: connecting and
- * waiting for results suspend the current Async::run() task on the event loop.
+ * waiting for results suspend the current Task::run() task on the event loop.
  *
  * @internal Managed by PgSqlConnection.
  */
@@ -37,8 +37,8 @@ final class PgSqlLink implements ConnectionLink
     private bool $prepares = true;
 
     private function __construct(
-        private Connection $connection,
-        private EventLoop $loop,
+        private readonly Connection $connection,
+        private readonly EventLoop $loop,
         private readonly int $connectedAt,
     ) {}
 

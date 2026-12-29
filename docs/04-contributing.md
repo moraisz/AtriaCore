@@ -97,6 +97,10 @@ covered by Core fixtures.
 Public Core APIs are consumed outside this repository. Before moving namespaces or
 changing a public signature, search the Core, Atria, tests, and docs for consumers.
 
+New classes follow [Inheritance and Internal API](01-architecture.md#inheritance-and-internal-api):
+concrete ones are `final`, what is not public API has `@internal`, and `AbstractClasses`
+has only base classes for applications.
+
 Every reusable feature should include:
 
 - A clear public contract or extension point.

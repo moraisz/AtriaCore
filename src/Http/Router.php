@@ -11,16 +11,13 @@ use Atria\System\Container;
 use Atria\Modules\View\ViewManager;
 use Atria\Modules\Mercure\MercureManager;
 
-class Router
+final class Router
 {
     /** @var array<int, array<string, mixed>> */
     private array $routes = [];
-    private Container $container;
 
-    public function __construct(Container $container)
-    {
-        $this->container = $container;
-    }
+    /** @internal Created by App. */
+    public function __construct(private readonly Container $container) {}
 
     /**
      * @param callable(Request, Response): Response|array{class-string, string} $callback
@@ -114,6 +111,9 @@ class Router
         $this->routes[] = $route;
     }
 
+    /**
+     * @internal Called by App for each request.
+     */
     public function run(Request $request): Response
     {
         // Create a response object

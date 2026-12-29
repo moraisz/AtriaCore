@@ -14,17 +14,26 @@ abstract class Controller
     protected Response $response;
     protected ViewManager $view;
 
-    public function setRequest(Request $request): void
+    /**
+     * @internal Called by Router before the action.
+     */
+    final public function setRequest(Request $request): void
     {
         $this->request = $request;
     }
 
-    public function setResponse(Response $response): void
+    /**
+     * @internal Called by Router before the action.
+     */
+    final public function setResponse(Response $response): void
     {
         $this->response = $response;
     }
 
-    public function setView(ViewManager $view): void
+    /**
+     * @internal Called by Router before the action.
+     */
+    final public function setView(ViewManager $view): void
     {
         $this->view = $view;
     }

@@ -11,7 +11,7 @@ namespace Atria\Database\Connections;
  * strings and comments are left alone, and `??` becomes a literal `?` (the
  * escape PDO used, for operators such as jsonb `?`).
  *
- * @internal
+ * @internal Used by PgSqlConnection.
  */
 final class PgSqlPlaceholders
 {

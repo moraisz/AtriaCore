@@ -12,10 +12,12 @@ use Atria\Database\Drivers;
 use Atria\Database\Migrator;
 use Atria\Database\Schema\Schema;
 use Atria\Http\Client\HttpClient;
+use Atria\Http\Contracts\ExceptionHandler;
 use Atria\Http\EarlyHints;
+use Atria\Http\HttpExceptionHandler;
 use Atria\Http\Router;
 use Atria\Http\Session;
-use Atria\Cli\Command;
+use Atria\Cli\AbstractClasses\Command;
 use Atria\Cli\Commands\KeyGenerateCommand;
 use Atria\Cli\Commands\ListCommand;
 use Atria\Cli\Commands\MigrateFreshCommand;
@@ -27,6 +29,8 @@ use Atria\Cli\Output;
 use Atria\Cli\CommandRunner;
 use Atria\Modules\Auth\AuthConfig;
 use Atria\Modules\Auth\AuthManager;
+use Atria\Modules\Auth\Contracts\PasswordHasher;
+use Atria\Modules\Auth\NativePasswordHasher;
 use Atria\Modules\Auth\Exceptions\AuthNotConfiguredException;
 use Atria\Modules\Auth\Middlewares\AuthMiddleware;
 use Atria\Modules\Auth\Middlewares\GuestMiddleware;
@@ -39,18 +43,21 @@ use Atria\Modules\View\ViewConfig;
 use Atria\Modules\View\ViewManager;
 use Atria\System\Contracts\WorkerRuntime;
 
-class Config
+/**
+ * @internal Used by App to configure the container and the router.
+ */
+final class Config
 {
-    private string $configPath;
-    private string $containerConfigPath;
-    private string $databaseConfigPath;
-    private string $frankenConfigPath;
-    private string $mercureConfigPath;
-    private string $routesConfigPath;
-    private string $authConfigPath;
-    private string $viewConfigPath;
-    private string $viteConfigPath;
-    private string $commandsConfigPath;
+    private readonly string $configPath;
+    private readonly string $containerConfigPath;
+    private readonly string $databaseConfigPath;
+    private readonly string $frankenConfigPath;
+    private readonly string $mercureConfigPath;
+    private readonly string $routesConfigPath;
+    private readonly string $authConfigPath;
+    private readonly string $viewConfigPath;
+    private readonly string $viteConfigPath;
+    private readonly string $commandsConfigPath;
     /** Null without config/auth.php */
     private ?AuthConfig $authConfig = null;
     /** @var array<string, mixed> */
@@ -74,6 +81,7 @@ class Config
     public function configureApp(Container $container, Router $router): void
     {
         $this->configureContainer($container);
+        $this->configureExceptionHandler($container);
         $this->configureEventLoop($container);
         $this->configureHttpClient($container);
         $this->configureAuthConfig();
@@ -129,6 +137,7 @@ class Config
             $commands = [...$commands, ...$appCommands];
         }
 
+        // App::handleCommand() registers the one it received
         if (!$container->has(Output::class)) {
             $container->singleton(Output::class, static fn(): Output => new Output());
         }
@@ -149,6 +158,12 @@ class Config
         /** @var array{bindings: array<string, string>, singletons: array<string, string>, scoped?: array<string, string>} $containerConfig */
         $containerConfig = require $this->containerConfigPath;
 
+        foreach (['singletons', 'bindings', 'scoped'] as $section) {
+            foreach (array_keys($containerConfig[$section] ?? []) as $service) {
+                CoreServices::assertReplaceable($service);
+            }
+        }
+
         foreach ($containerConfig['singletons'] as $interface => $implementation) {
             $container->singleton($interface, $implementation);
         }
@@ -162,10 +177,15 @@ class Config
         }
     }
 
+    private function configureExceptionHandler(Container $container): void
+    {
+        CoreServices::registerDefault($container, ExceptionHandler::class, HttpExceptionHandler::class);
+    }
+
     /**
      * Registers the thread's event loop and resolves it right away, so
      * flushRequestScope() resets it after every request, even when only
-     * Async::run() or Async::concurrently() used it.
+     * Task::run() or Task::concurrently() used it.
      */
     private function configureEventLoop(Container $container): void
     {
@@ -197,15 +217,16 @@ class Config
 
         $connectionConfig = $databaseConfig['connections'][$driver] ?? [];
 
-        $container->singleton(
+        CoreServices::registerDefault(
+            $container,
             DatabaseConnection::class,
             static function () use ($resolved, $connectionConfig): DatabaseConnection {
                 $class = $resolved['connection'];
                 return new $class($connectionConfig);
             },
+            shared: true,
         );
-
-        $container->bind(QueryBuilder::class, $resolved['query_builder']);
+        CoreServices::registerDefault($container, QueryBuilder::class, $resolved['query_builder']);
 
         $container->bind(
             Schema::class,
@@ -268,47 +289,31 @@ class Config
             return;
         }
 
-        if (!$container->has(AuthConfig::class)) {
-            $container->singleton(AuthConfig::class, fn(): AuthConfig => $authConfig);
-        }
+        $container->singleton(AuthConfig::class, static fn(): AuthConfig => $authConfig);
 
-        if (!$container->has(AuthManager::class)) {
-            $container->singleton(
-                AuthManager::class,
-                function () use ($container): AuthManager {
-                    $authConfig = $container->make(AuthConfig::class);
+        CoreServices::registerDefault(
+            $container,
+            PasswordHasher::class,
+            NativePasswordHasher::class,
+            shared: true,
+        );
 
-                    if (!$authConfig instanceof AuthConfig) {
-                        throw new \RuntimeException('Invalid auth config binding.');
-                    }
-
-                    return new AuthManager(
-                        static function () use ($container): QueryBuilder {
-                            $queryBuilder = $container->make(QueryBuilder::class);
-
-                            if (!$queryBuilder instanceof QueryBuilder) {
-                                throw new \RuntimeException('Invalid query builder binding for auth manager.');
-                            }
-
-                            return $queryBuilder;
-                        },
-                        $authConfig,
-                    );
-                },
-            );
-        }
+        $container->singleton(
+            AuthManager::class,
+            fn(): AuthManager => new AuthManager(
+                fn(): QueryBuilder => $this->requireService($container, QueryBuilder::class),
+                $authConfig,
+                $this->requireService($container, PasswordHasher::class),
+            ),
+        );
     }
 
     /**
      * Without this, a route with an auth middleware would fail with an obscure
-     * dependency error. An application that binds its own AuthManager keeps it.
+     * dependency error.
      */
     private function explainMissingAuth(Container $container): void
     {
-        if ($container->has(AuthManager::class)) {
-            return;
-        }
-
         foreach ([AuthMiddleware::class, GuestMiddleware::class] as $middleware) {
             $container->bind($middleware, static fn(): never => throw new AuthNotConfiguredException(
                 "{$middleware} needs the Auth module, but config/auth.php does not exist. "

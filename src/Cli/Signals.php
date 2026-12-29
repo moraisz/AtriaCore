@@ -27,11 +27,17 @@ final class Signals
         private readonly ?Closure $exit = null,
     ) {}
 
+    /**
+     * @internal Used by listen().
+     */
     public static function supported(): bool
     {
         return function_exists('pcntl_signal') && function_exists('pcntl_async_signals');
     }
 
+    /**
+     * @internal Called by CommandRunner before the command.
+     */
     public function listen(): void
     {
         if (!self::supported() || $this->listening) {
@@ -54,6 +60,9 @@ final class Signals
         $this->listening = true;
     }
 
+    /**
+     * @internal Called by CommandRunner after the command.
+     */
     public function restore(): void
     {
         if ($this->listening) {

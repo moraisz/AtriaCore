@@ -6,7 +6,7 @@ namespace Atria\Http;
 
 use Atria\Modules\Mercure\MercureManager;
 
-class Response
+final class Response
 {
     private int $statusCode = 200;
     /** @var array<string, string> */
@@ -42,6 +42,9 @@ class Response
         return $this->statusCode;
     }
 
+    /**
+     * @internal Called by Router when it creates the response.
+     */
     public function setRequestContext(Request $request): self
     {
         $this->requestContext = $request;
@@ -49,6 +52,9 @@ class Response
         return $this;
     }
 
+    /**
+     * @internal Called by Router when it creates the response.
+     */
     public function setMercureManager(MercureManager $mercureManager): self
     {
         $this->mercureManager = $mercureManager;

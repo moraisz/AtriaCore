@@ -10,8 +10,10 @@ use Atria\Database\Result;
  * One physical database connection managed by a PooledConnection.
  *
  * Implementations wait for the server through the Atria\Async event loop, so
- * a query suspends the current Async::run() task instead of blocking the thread
+ * a query suspends the current Task::run() task instead of blocking the thread
  * whenever the driver supports it.
+ *
+ * @internal Implemented by PgSqlLink and MySqlLink, and used by PooledConnection.
  */
 interface ConnectionLink
 {

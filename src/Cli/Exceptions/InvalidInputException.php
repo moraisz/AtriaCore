@@ -8,5 +8,7 @@ use InvalidArgumentException;
 
 /**
  * The command line does not match the command's definition (exit code 2).
+ *
+ * @internal Thrown by Input and the Core commands, and handled by CommandRunner.
  */
-class InvalidInputException extends InvalidArgumentException {}
+final class InvalidInputException extends InvalidArgumentException {}

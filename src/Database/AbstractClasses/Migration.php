@@ -12,12 +12,18 @@ abstract class Migration
     protected QueryBuilder $queryBuilder;
     protected Schema $schema;
 
-    public function setQueryBuilder(QueryBuilder $queryBuilder): void
+    /**
+     * @internal Called by Migrator before the migration runs.
+     */
+    final public function setQueryBuilder(QueryBuilder $queryBuilder): void
     {
         $this->queryBuilder = $queryBuilder;
     }
 
-    public function setSchema(Schema $schema): void
+    /**
+     * @internal Called by Migrator before the migration runs.
+     */
+    final public function setSchema(Schema $schema): void
     {
         $this->schema = $schema;
     }

@@ -10,6 +10,9 @@ use Atria\Cli\Input;
 use Atria\Cli\Option;
 use Atria\Cli\Output;
 
+/**
+ * @internal Registered by Config; run it through `atria`.
+ */
 final class MigrateRollbackCommand extends MigrateCommand
 {
     public static function name(): string

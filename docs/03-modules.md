@@ -59,12 +59,12 @@ connection, TLS, timeout) raise `Atria\Http\Client\Exceptions\HttpClientExceptio
 whose code is the curl error. Only `http` and `https` URLs are accepted, on redirects
 too, and header values containing line breaks are rejected.
 
-Outside `Async::run()` tasks a request blocks like any synchronous call. Inside
-`Async::concurrently()` requests overlap, so independent calls take as long as the
+Outside `Task::run()` tasks a request blocks like any synchronous call. Inside
+`Task::concurrently()` requests overlap, so independent calls take as long as the
 slowest one:
 
 ```php
-[$user, $repos] = Async::concurrently(
+[$user, $repos] = Task::concurrently(
     fn() => $http->get("https://api.example.com/users/{$id}")->json(),
     fn() => $http->get("https://api.example.com/users/{$id}/repos")->json(),
 );
@@ -81,6 +81,12 @@ connection, a query builder and a schema grammar:
 | `pgsql` | `PgSqlConnection` (non-blocking, pooled) | `pgsql` |
 | `mysql`, `mariadb` | `MySqlConnection` (non-blocking queries, pooled; `charset` defaults to `utf8mb4`) | `mysqli` |
 | `sqlite` | `SqliteConnection` (`database` is a file path or `:memory:`; enables foreign keys) | `sqlite3` (bundled with PHP images) |
+
+The set of drivers is closed. Applications use `DatabaseConnection`, `QueryBuilder`, `Schema`,
+`Model` and `Migration`; the classes behind them, such as the connections of the table,
+`SqlQueryBuilder` and `SchemaGrammar`, are `@internal` and can change in any version. An
+application can still register its own `DatabaseConnection` or `QueryBuilder`, written against
+the contract ([Replacing Core services](02-runtime-lifecycle.md#replacing-core-services)).
 
 Atria Core does not use PDO. Each driver talks to its database through the native PHP
 extension and fails at construction with a clear message when the extension is missing.
@@ -151,15 +157,15 @@ precision. Queries always use `?` placeholders.
 
 ### Concurrent queries
 
-PostgreSQL and MySQL connections extend `PooledConnection`. Outside `Async::concurrently()` they
-behave like one persistent connection. Inside `Async::concurrently()` each task borrows its own
+PostgreSQL and MySQL connections extend `PooledConnection`. Outside `Task::concurrently()` they
+behave like one persistent connection. Inside `Task::concurrently()` each task borrows its own
 connection from a per-worker pool of up to `pool_size` connections (default 4), opened on
 demand and kept across requests, so independent queries run at the same time:
 
 ```php
-use Atria\Async\Async;
+use Atria\Async\Task;
 
-[$orders, $stats] = Async::concurrently(
+[$orders, $stats] = Task::concurrently(
     fn() => Order::forUser($id),
     fn() => Stats::forUser($id),
 );
@@ -185,13 +191,13 @@ Size the database for the worst case: `worker threads x pool_size` connections.
   request repeats it the common way and the connection stops preparing it until it is
   opened again. There is nothing to configure; the PostgreSQL log shows an error the first
   time on each connection.
-- MySQL (`ext-mysqli`) uses native prepared statements outside `Async::run()` tasks. Inside a
+- MySQL (`ext-mysqli`) uses native prepared statements outside `Task::run()` tasks. Inside a
   task, mysqli only supports plain-text asynchronous queries, so values are escaped into
   the SQL with `real_escape_string()` on the connection charset, and a 1 ms timer polls
   the pending connections with `mysqli::poll()`. Connecting is blocking in mysqli; the
   pool keeps connections open across requests to pay that cost once.
 - SQLite (`ext-sqlite3`) works on a local file without an asynchronous API: tasks inside
-  `Async::concurrently()` run their queries one after another. Writes with `RETURNING` run inside
+  `Task::concurrently()` run their queries one after another. Writes with `RETURNING` run inside
   a savepoint, because ext-sqlite3 would otherwise apply them twice. Only one connection
   writes at a time: the others wait up to 5 seconds, and then fail with a `QueryException`.
 
@@ -205,18 +211,18 @@ Upgrading to 2.0:
   update `catch` blocks and read the SQLSTATE with `sqlState()`.
 - `getConnection()` no longer returns `PDO`: PostgreSQL and MySQL return the
   `ConnectionLink` of the caller's open transaction (or null), SQLite its `SQLite3` object.
-- `PdoConnection` was removed: custom drivers extend `PooledConnection` with a
-  `ConnectionLink`, or implement `DatabaseConnection` directly.
-- Custom schema grammars implement `compileListTables()`, `compileListColumns()` and
-  `compileDropAll()`.
+- `PdoConnection` was removed, and applications can no longer extend the connections, query
+  builders and schema grammars of the Core. A custom connection implements
+  `DatabaseConnection`, and a custom query builder implements `QueryBuilder`
+  ([all the closed classes](06-upgrading-classes-2.0.md#2-stop-extending-closed-classes)).
 - `Migrator::run()` and `rollback()` return the migrations they handled instead of printing them.
 - The PHP session starts lazily: code reading `$_SESSION` directly must go through
   `Atria\Http\Session` (see the runtime lifecycle).
 
-New drivers should provide a connection (a `PooledConnection` with its `ConnectionLink`
-when the database supports asynchronous queries), a `SqlQueryBuilder` and a
-`SchemaGrammar`, be registered through `Drivers`, and be added to the `drivers` dataset
-in `tests/Integration/Database/DriverTest.php` (and to `ConcurrencyTest` when pooled).
+A new driver is added in the Core itself. It needs a connection (a `PooledConnection` with its
+`ConnectionLink` when the database supports asynchronous queries), a `SqlQueryBuilder` and a
+`SchemaGrammar`, an entry in `Drivers`, and a place in the `drivers` dataset in
+`tests/Integration/Database/DriverTest.php` (and in `ConcurrencyTest` when pooled).
 
 Upgrading from the PostgreSQL-only layer: `DatabaseConnection` gained `inTransaction()`
 and `lastInsertId()`, `QueryBuilder` gained `affected()` and `transaction()`, and
@@ -226,8 +232,9 @@ already run are not affected.
 ## Authentication
 
 The Auth module is active only when the application has a `config/auth.php`. Core then
-registers `AuthConfig` and `AuthManager` as services and adds the Auth migrations. Every
-option has a default, so the file can return an empty array; there is no secret:
+registers `AuthConfig`, `AuthManager` and `PasswordHasher` as services and adds the Auth
+migrations. Every option has a default, so the file can return an empty array; there is no
+secret:
 
 ```php
 return [
@@ -323,7 +330,30 @@ the wait rounded up.
 
 A wrong password costs the same work for an unknown email and for an account with a bcrypt hash of
 the current cost or a lower one, so the response time does not tell whether the account exists.
-The first entry updates a hash of a lower cost.
+This does not cover bcrypt hashes of a higher cost nor Argon2 ones, which accounts imported from
+another system may have: a wrong password takes a different time with them, which reveals that the
+account exists. The first entry of each account replaces any hash that does not have the current
+algorithm and cost, so this lasts until its next login.
+
+Passwords are hashed by the `Atria\Modules\Auth\Contracts\PasswordHasher` service, which is
+`NativePasswordHasher` (`password_hash()` with `PASSWORD_DEFAULT`) unless the application
+registers its own in `config/container.php`:
+
+```php
+'singletons' => [
+    PasswordHasher::class => Argon2PasswordHasher::class,
+],
+```
+
+| `PasswordHasher` method | What it must do |
+| --- | --- |
+| `hash($password)` | Return the hash to store, with at most 255 characters. |
+| `verify($password, $hash)` | Tell whether the password matches. A refusal must take the same time with every hash it accepts and with `unknownUserHash()`, or the response time tells whether an email has an account. The default one has the limit described above. |
+| `needsRehash($hash)` | Tell whether the next entry must replace the hash. |
+| `unknownUserHash()` | Return a hash that no known password matches, checked when the email has no account. It must be ready, not created on demand. |
+
+Accounts that already exist keep their hashes, so the new hasher must also accept those of the
+previous one, refuse them in the same time, and answer `true` for them in `needsRehash()`.
 
 The tables are always `users`, `logins` and `login_attempts`. The migrations use a `users` table that
 already exists if it has `id`, `name`, `email` and `password_hash`, and never delete it: a rollback
@@ -473,6 +503,8 @@ docker compose exec app ./atria tls:trust
 Applications add commands by listing their classes in `config/commands.php`:
 
 ```php
+use Atria\Cli\AbstractClasses\Command;
+
 final class ReportCommand extends Command
 {
     public function __construct(private readonly Mailer $mailer) {}   // resolved by the container

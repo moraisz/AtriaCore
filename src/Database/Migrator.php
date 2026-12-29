@@ -10,12 +10,15 @@ use Atria\Database\Schema\Blueprint;
 use Atria\Database\Schema\Schema;
 use Closure;
 
-class Migrator
+/**
+ * @internal Registered by Config; run it through `atria`.
+ */
+final class Migrator
 {
-    private QueryBuilder $queryBuilder;
-    private Schema $schema;
+    private readonly QueryBuilder $queryBuilder;
+    private readonly Schema $schema;
     /** @var array<int, string> */
-    private array $migrationPaths;
+    private readonly array $migrationPaths;
 
     /**
      * @param string|array<int, string> $migrationsPath

@@ -24,6 +24,7 @@ final class Input
     ) {}
 
     /**
+     * @internal Called by CommandRunner.
      * @param list<string> $tokens Command line without the script and command names.
      */
     public static function parse(Definition $definition, array $tokens): self

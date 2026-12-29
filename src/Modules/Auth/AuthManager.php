@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace Atria\Modules\Auth;
 
 use Closure;
-use Atria\Database\AbstractClasses\SqlQueryBuilder;
+use Atria\Database\QueryBuilders\SqlQueryBuilder;
 use Atria\Database\Contracts\QueryBuilder;
 use Atria\Database\Exceptions\QueryException;
 use Atria\Http\Exceptions\HttpException;
 use Atria\Http\Request;
 use Atria\Http\Response;
+use Atria\Modules\Auth\Contracts\PasswordHasher;
 use Atria\Modules\Auth\Data\AuthenticatedPrincipal;
 use Atria\Modules\Auth\Exceptions\AuthenticationException;
 use Atria\Modules\Auth\Exceptions\InvalidCredentialsException;
@@ -22,7 +23,7 @@ use Atria\Modules\Auth\Exceptions\TooManyAttemptsException;
  * per active login, with only the hash of its token; deleting the row revokes the
  * login from the next request on. Dates are stored in UTC.
  */
-final class AuthManager
+final readonly class AuthManager
 {
     use AuthTables;
 
@@ -30,16 +31,18 @@ final class AuthManager
     private const int EMAIL_LENGTH = 100;
     private const int NAME_LENGTH = 100;
 
-    private readonly AttemptLimiter $attemptLimiter;
+    private AttemptLimiter $attemptLimiter;
 
     /**
      * @param Closure(): QueryBuilder $queryBuilderResolver
      * @param (Closure(): int)|null $clock Current Unix time; time() by default.
+     *
+     * @internal Created by Config.
      */
     public function __construct(
         Closure $queryBuilderResolver,
         private AuthConfig $config,
-        private PasswordHasher $passwordHasher = new PasswordHasher(),
+        private PasswordHasher $passwordHasher = new NativePasswordHasher(),
         private ?Closure $clock = null,
     ) {
         $this->queryBuilderResolver = $queryBuilderResolver;
@@ -71,7 +74,7 @@ final class AuthManager
             $request,
             is_string($row['email'] ?? null) ? $row['email'] : $email,
             $password,
-            $storedHash !== '' ? $storedHash : PasswordHasher::UNKNOWN_USER_HASH,
+            $storedHash !== '' ? $storedHash : $this->passwordHasher->unknownUserHash(),
         );
         $user = $row !== null ? $this->principalFromRow($row) : null;
 
@@ -308,7 +311,7 @@ final class AuthManager
             $email,
             $request->getClientIp(),
             $this->now(),
-            fn(): bool => $this->passwordHasher->verifyAtFullCost($password, $storedHash),
+            fn(): bool => $this->passwordHasher->verify($password, $storedHash),
         );
     }
 

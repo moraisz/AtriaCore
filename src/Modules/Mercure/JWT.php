@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Atria\Modules\Mercure;
 
-class JWT
+final class JWT
 {
     /**
      * @param array<string, mixed> $payload

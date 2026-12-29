@@ -2,17 +2,32 @@
 
 declare(strict_types=1);
 
-use Atria\Modules\Auth\PasswordHasher;
+use Atria\Modules\Auth\Contracts\PasswordHasher;
 
-/** Counts the password checks, and answers a refusal at once, to keep tests fast. */
-final class CountingHasher extends PasswordHasher
+/** Counts the password checks, and uses cheap hashes, to keep tests fast. */
+final class CountingHasher implements PasswordHasher
 {
     public int $checks = 0;
 
-    public function verifyAtFullCost(string $password, string $hash): bool
+    public function hash(string $password): string
+    {
+        return password_hash($password, PASSWORD_BCRYPT, ['cost' => 4]);
+    }
+
+    public function verify(string $password, string $hash): bool
     {
         $this->checks++;
 
-        return $hash !== self::UNKNOWN_USER_HASH && $this->verify($password, $hash);
+        return password_verify($password, $hash);
+    }
+
+    public function needsRehash(string $hash): bool
+    {
+        return false;
+    }
+
+    public function unknownUserHash(): string
+    {
+        return 'unknown user';
     }
 }

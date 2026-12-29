@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Atria\Async\Async;
+use Atria\Async\Task;
 use Atria\Async\EventLoop;
 use Atria\Async\Future;
 
@@ -11,7 +11,7 @@ beforeEach(function () {
 });
 
 /**
- * Suspends the current Async::run() task for the given seconds.
+ * Suspends the current Task::run() task for the given seconds.
  */
 function asyncSleep(EventLoop $loop, float $seconds): void
 {
@@ -79,7 +79,7 @@ it('runs readable watchers when the stream has data', function () {
 it('blocks outside a Fiber until the awaited future completes', function () {
     $loop = EventLoop::instance();
 
-    $future = Async::run(function () use ($loop): string {
+    $future = Task::run(function () use ($loop): string {
         asyncSleep($loop, 0.005);
 
         return 'done';
@@ -94,7 +94,7 @@ it('runs tasks concurrently and keeps their keys', function () {
     $loop = EventLoop::instance();
     $start = hrtime(true);
 
-    $results = Async::concurrently(
+    $results = Task::concurrently(
         first: function () use ($loop): int {
             asyncSleep($loop, 0.05);
 
@@ -120,7 +120,7 @@ it('rethrows the first failure only after every task has finished', function () 
     $error = null;
 
     try {
-        Async::concurrently(
+        Task::concurrently(
             function (): never {
                 throw new RuntimeException('first');
             },
@@ -142,16 +142,16 @@ it('rethrows the first failure only after every task has finished', function () 
 });
 
 it('awaits futures from inside other tasks', function () {
-    $inner = Async::run(fn(): string => 'inner');
+    $inner = Task::run(fn(): string => 'inner');
 
-    $outer = Async::run(fn(): string => $inner->await() . '+outer');
+    $outer = Task::run(fn(): string => $inner->await() . '+outer');
 
     expect($outer->await())->toBe('inner+outer');
 });
 
 it('does not suspend Fibers it did not create', function () {
     $loop = EventLoop::instance();
-    $future = Async::run(function () use ($loop): string {
+    $future = Task::run(function () use ($loop): string {
         asyncSleep($loop, 0.001);
 
         return 'ok';
@@ -192,7 +192,7 @@ it('drops pending work and destroys suspended tasks on reset', function () {
     $loop = EventLoop::instance();
     $cleanedUp = false;
 
-    Async::run(function () use ($loop, &$cleanedUp): void {
+    Task::run(function () use ($loop, &$cleanedUp): void {
         $suspension = $loop->getSuspension();
         $loop->delay(10, fn() => $suspension->resume());
 

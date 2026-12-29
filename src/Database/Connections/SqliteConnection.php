@@ -8,6 +8,7 @@ use Atria\Database\Contracts\DatabaseConnection;
 use Atria\Database\Exceptions\QueryException;
 use Atria\Database\Result;
 use Atria\System\Contracts\Resettable;
+use Closure;
 use RuntimeException;
 use SQLite3;
 use SQLite3Result;
@@ -18,27 +19,32 @@ use SQLite3Stmt;
  *
  * `database` is a file path or `:memory:`; foreign keys are enforced. SQLite
  * works on a local file and has no asynchronous API, so queries inside
- * Async::concurrently() run one after another. Between requests, reset() rolls back
+ * Task::concurrently() run one after another. Between requests, reset() rolls back
  * a leaked transaction and recycles the connection once `max_lifetime`
  * (seconds, 0 = never) expires.
+ *
+ * @internal Created by Config for the driver of config/database.php.
  */
-class SqliteConnection implements DatabaseConnection, Resettable
+final class SqliteConnection implements DatabaseConnection, Resettable
 {
     private const int BUSY_TIMEOUT_MS = 5000;
 
-    protected ?SQLite3 $connection = null;
-    protected ?int $connectedAt = null;
+    private ?SQLite3 $connection = null;
+    private ?int $connectedAt = null;
 
     /** Tracked here: ext-sqlite3 cannot report whether a transaction is open. */
     private bool $inTransaction = false;
 
     /**
      * @param array<string, mixed> $config
+     * @param (Closure(): int)|null $clock Current Unix time; time() by default.
      */
-    public function __construct(protected array $config = [])
-    {
+    public function __construct(
+        private readonly array $config = [],
+        private readonly ?Closure $clock = null,
+    ) {
         if (!extension_loaded('sqlite3')) {
-            throw new RuntimeException(static::class . ' requires the sqlite3 PHP extension.');
+            throw new RuntimeException(self::class . ' requires the sqlite3 PHP extension.');
         }
     }
 
@@ -181,9 +187,9 @@ class SqliteConnection implements DatabaseConnection, Resettable
         }
     }
 
-    protected function now(): int
+    private function now(): int
     {
-        return time();
+        return $this->clock !== null ? ($this->clock)() : time();
     }
 
     /**

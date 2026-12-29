@@ -20,6 +20,23 @@ using the current project's `config/` directory and calls `App::handleCommand()`
 configures the container for the CLI and hands the arguments to `Atria\Cli\CommandRunner`
 (see Built-in Modules › CLI).
 
+### Environment variables in configuration
+
+Configuration files read the environment with `Atria\Helpers\Env`:
+
+```php
+'worker_mode' => Env::bool('WORKER_MODE', true),
+'max_requests' => Env::int('MAX_REQUESTS', 1000),
+```
+
+- `get()` returns the variable as a string, without checking it.
+- `int()` and `bool()` return a typed value. An invalid one stops the boot with an error that
+  names the variable and never shows its value.
+- `bool()` accepts what PHP's `FILTER_VALIDATE_BOOL` accepts: `1`, `true`, `on` and `yes`, or
+  `0`, `false`, `off`, `no` and an empty string.
+- All three return the default, `null` when omitted, only when the variable is not set. An
+  empty variable is set: `get()` returns `''`, `bool()` returns `false` and `int()` fails.
+
 ## HTTP Request Flow
 
 For each request, the runtime follows this sequence:
@@ -32,13 +49,70 @@ For each request, the runtime follows this sequence:
 5. Resolve route middleware and the controller through the container.
 6. Execute middleware around the route callback.
 7. Send the resulting `Atria\Http\Response`.
-8. Route any exception through `HttpExceptionHandler`. A 5xx is written with `error_log()`
-   (class, message, file, line, trace without arguments, and causes) and the client
-   receives only a generic message, even after a form; a 4xx is not logged and its message
-   is sent, or stored in the session when a form is sent back to its page. The log has the
-   message as it is, so exceptions must not carry personal data or secrets.
+8. Route any exception through the [exception handler](#exception-handler). With the default
+   one, `HttpExceptionHandler`, a 5xx is written with `error_log()` (class, message, file,
+   line, trace without arguments, and causes) and the client receives only a generic
+   message, even after a form; a 4xx is not logged and its message is sent, or stored in the
+   session when a form is sent back to its page. The log has the message as it is, so
+   exceptions must not carry personal data or secrets.
 9. Close the session, if the request opened one, and release request-scoped state in a
    `finally` block.
+
+## Exception Handler
+
+An application controls its error responses, such as a 500 page or a report to an external
+service, with its own `Atria\Http\Contracts\ExceptionHandler`. It can receive
+`Atria\Http\HttpExceptionHandler`, the default one, in the constructor and delegate what it
+does not want to change:
+
+```php
+namespace App\Exceptions;
+
+use Atria\Http\Contracts\ExceptionHandler;
+use Atria\Http\Exceptions\HttpException;
+use Atria\Http\HttpExceptionHandler;
+use Atria\Http\Request;
+use Atria\Http\Response;
+
+final class AppExceptionHandler implements ExceptionHandler
+{
+    public function __construct(private readonly HttpExceptionHandler $default) {}
+
+    public function handle(\Throwable $exception, ?Request $request): Response
+    {
+        // Logs a 5xx and builds the usual response
+        $response = $this->default->handle($exception, $request);
+
+        if ($exception instanceof HttpException || !$request?->acceptsHtml()) {
+            return $response;
+        }
+
+        return new Response()->html('<h1>Something went wrong</h1>', $response->getStatusCode());
+    }
+}
+```
+
+Register it in `config/container.php`:
+
+```php
+'singletons' => [
+    ExceptionHandler::class => AppExceptionHandler::class,
+],
+```
+
+- Type the constructor parameter as `HttpExceptionHandler`. `ExceptionHandler` is the
+  application's own handler, which would need itself to be built.
+- `$request` is null when the request itself could not be read.
+- An application handler that does not delegate also decides what is logged. The trace
+  returned by `getTraceAsString()` can include call arguments, such as passwords and tokens:
+  do not log it or send it to another service. The default handler omits the arguments.
+- If the handler throws or cannot be built, the default one answers the original exception,
+  and both exceptions are logged, even when the original is a 4xx. If the default one fails too,
+  for example because it cannot store the message of a refused form in the session, the client
+  receives a generic 500 in JSON and that failure is also logged. The worker continues with the
+  next request.
+- A session that cannot be saved at the end of the request is only logged, because the response
+  was already sent.
 
 ## Sessions
 
@@ -97,11 +171,38 @@ Use `scoped()` for request state. `ViewManager` uses this lifetime because it st
 layout, and section state while rendering. Use `singleton()` only for services that are
 safe to keep for the full worker lifetime.
 
+### Replacing Core services
+
+The application registers its own services in `config/container.php`. For these contracts of
+the Core, its registration wins over the default, in HTTP and in the CLI:
+
+| Contract | Register in | Used by |
+| --- | --- | --- |
+| `Atria\Http\Contracts\ExceptionHandler` | `singletons` | Error responses ([Exception Handler](#exception-handler)). |
+| `Atria\Modules\Auth\Contracts\PasswordHasher` | `singletons` | The Auth module. |
+| `Atria\Database\Contracts\DatabaseConnection` | `singletons`, or each query would open another connection | The default query builder, the schema builder and migrations. |
+| `Atria\Database\Contracts\QueryBuilder` | `bindings`, because a builder holds the state of one query | Models, the Auth module and migrations. |
+
+`config/database.php` is still required: its `default` driver chooses the SQL dialect of the
+schema builder, and of the query builder when the application registers none.
+
+Registering any other service that the Core registers, such as `Session`, `HttpClient` or
+`AuthManager`, stops the boot with an error that names the service and lists the contracts.
+The rule does not depend on what is active: `AuthManager` is refused without `config/auth.php`
+too. An `Output` is passed to `App::handleCommand()` instead.
+
+With its own `QueryBuilder`, an application does not get the prepared query that identifies the
+login on PostgreSQL ([Concurrent queries](03-modules.md#concurrent-queries)). The Auth module
+then runs that query the common way, with the same results.
+
+Inside the Core, `Atria\System\CoreServices` holds both lists. A service that `App` or `Config`
+starts to register must be added there, and `ContainerPrecedenceTest` fails until it is.
+
 ## FrankenPHP Worker Mode
 
 When `config/franken.php` enables `worker_mode`, the same application container handles
-multiple requests. `App` delegates the request loop to `WorkerRuntime`, whose production
-implementation calls `frankenphp_handle_request()`.
+multiple requests. `App` delegates the request loop to the internal `WorkerRuntime`, whose
+production implementation calls `frankenphp_handle_request()`.
 
 After every request, including an exception path, the container calls
 `flushRequestScope()`:
@@ -125,7 +226,7 @@ browser starts downloading them while the application still builds the page. Lis
 
 ```php
 'early_hints' => [
-    'enabled' => EnvHelper::env('EARLY_HINTS', false),
+    'enabled' => Env::bool('EARLY_HINTS', false),
     'assets' => [
         '/assets/style.css' => 'style',
         '/assets/main.js' => 'module',
@@ -142,8 +243,7 @@ browser starts downloading them while the application still builds the page. Lis
   redirect or an error. A request without a route gets no hints.
 - Only `GET` requests over HTTP/2 or HTTP/3, from clients whose `Accept` header names
   `text/html`, receive it.
-- It works with and without worker mode, through `WorkerRuntime::sendEarlyHints()`. Outside
-  FrankenPHP it does nothing.
+- It works with and without worker mode. Outside FrankenPHP it does nothing.
 - The final response keeps its status and its own `Link` headers, without the hints.
 
 A route can add its own assets with the `earlyHints` parameter of `get()`, `post()`, `put()`
@@ -182,7 +282,8 @@ Upgrading to 2.0:
 - `early_hints` is no longer a boolean: use the array above. The old format stops the boot.
 - `Request::startEarlyHints()` and the `earlyHints` parameter of
   `Request::createFromGlobals()` were removed, along with their fixed asset paths.
-- Custom `WorkerRuntime` implementations must add `sendEarlyHints()`.
+- `WorkerRuntime` is now internal to the Core: an application no longer implements it or passes
+  one to `App`.
 
 ## Threads and Concurrency
 
@@ -198,9 +299,9 @@ connections, so size `FRANKENPHP_WORKERS` against the database's `max_connection
 Inside one request, independent I/O can overlap with `Atria\Async`:
 
 ```php
-use Atria\Async\Async;
+use Atria\Async\Task;
 
-[$user, $orders] = Async::concurrently(
+[$user, $orders] = Task::concurrently(
     fn() => User::findById($id),
     fn() => Order::forUser($id),
 );
@@ -209,15 +310,15 @@ use Atria\Async\Async;
 `Atria\Async\EventLoop` is a small loop of Fibers over `stream_select()`, with no
 external dependency. There is one loop per PHP thread, registered in the container as a
 `Resettable` singleton: after every request, including failed ones, pending callbacks,
-timers, stream watchers and suspended tasks are dropped. Code outside `Async::run()` blocks
+timers, stream watchers and suspended tasks are dropped. Code outside `Task::run()` blocks
 while waiting, exactly like synchronous code, so the loop is invisible until a request
-opts into `Async::concurrently()` or `Async::run()`. Only non-blocking I/O overlaps: the PostgreSQL
+opts into `Task::concurrently()` or `Task::run()`. Only non-blocking I/O overlaps: the PostgreSQL
 and MySQL drivers suspend while waiting for the server, while SQLite runs the tasks one
 after another.
 
 ## Testing Lifecycle Behavior
 
-Worker behavior is tested without requiring FrankenPHP. Feature tests supply a fake
+The Core tests worker behavior without requiring FrankenPHP. Its feature tests supply a fake
 `WorkerRuntime`, set request globals, and invoke the handler repeatedly. Follow this
 pattern when adding behavior that differs between a single request and a persistent
 worker.

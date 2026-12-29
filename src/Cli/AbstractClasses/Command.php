@@ -2,7 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Atria\Cli;
+namespace Atria\Cli\AbstractClasses;
+
+use Atria\Cli\Definition;
+use Atria\Cli\Input;
+use Atria\Cli\Output;
+use Atria\Cli\Prompt;
+use Atria\Cli\Signals;
 
 /**
  * Base class of `atria` commands.
@@ -45,7 +51,7 @@ abstract class Command
     /**
      * @internal Called by CommandRunner before handle().
      */
-    public function bind(Prompt $prompt, Signals $signals): void
+    final public function bind(Prompt $prompt, Signals $signals): void
     {
         $this->prompt = $prompt;
         $this->signals = $signals;

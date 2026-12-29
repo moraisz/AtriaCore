@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace Atria\Database\QueryBuilders;
 
-use Atria\Database\AbstractClasses\SqlQueryBuilder;
-
-class PgSqlQueryBuilder extends SqlQueryBuilder
+/**
+ * @internal Registered by Config for the driver of config/database.php.
+ */
+final class PgSqlQueryBuilder extends SqlQueryBuilder
 {
     public function createIndex(string $indexName, string $tableName, array $columns): self
     {

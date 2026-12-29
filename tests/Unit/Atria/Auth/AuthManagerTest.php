@@ -7,7 +7,7 @@ use Atria\Http\Response;
 use Atria\Modules\Auth\AuthConfig;
 use Atria\Modules\Auth\Data\AuthenticatedPrincipal;
 use Atria\Modules\Auth\Exceptions\InvalidCredentialsException;
-use Atria\Modules\Auth\PasswordHasher;
+use Atria\Modules\Auth\PasswordWork;
 
 const AUTH_MINUTE = 60;
 const AUTH_DAY = 86400;
@@ -75,25 +75,16 @@ test('a login that is not committed sends no cookie', function () {
         ->and($response->getCookies())->toBe([]);
 });
 
-test('a wrong password costs the same work for an unknown email and for an account of any cost', function (?string $storedHash) {
-    $hasher = new class extends PasswordHasher {
-        public int $rounds = 0;
-
-        public function verify(string $password, string $hash): bool
-        {
-            // The first field of a bcrypt hash after its version is the base-2 logarithm of its rounds
-            $this->rounds += 2 ** (int) explode('$', $hash)[2];
-
-            return parent::verify($password, $hash);
-        }
-    };
-    $auth = new AuthFixture($hasher);
+test('a wrong password costs the same work for an unknown email and for an account up to the current bcrypt cost', function (?string $storedHash) {
+    $auth = new AuthFixture();
     if ($storedHash !== null) {
         $auth->query()->insertInto('users', ['email', 'password_hash'])->values(['ana@example.com', $storedHash])->execute();
     }
 
+    PasswordWork::$rounds = 0;
+
     expect(fn() => $auth->enter(password: 'wrong'))->toThrow(InvalidCredentialsException::class)
-        ->and($hasher->rounds)->toBe(4096)
+        ->and(PasswordWork::$rounds)->toBe(4096)
         // What new passwords cost
         ->and(password_get_info(password_hash('secret', PASSWORD_DEFAULT))['options'])->toBe(['cost' => 12]);
 })->with([
@@ -104,16 +95,21 @@ test('a wrong password costs the same work for an unknown email and for an accou
     'cost 12' => [password_hash('secret', PASSWORD_BCRYPT, ['cost' => 12])],
 ]);
 
-test('entering updates an old password hash', function () {
+test('entering replaces a hash that does not have the current algorithm and cost', function (string $storedHash) {
     $auth = new AuthFixture();
-    $auth->addUser(options: ['cost' => 4]);
+    $auth->query()->insertInto('users', ['email', 'password_hash'])->values(['ana@example.com', $storedHash])->execute();
 
     $auth->enter();
     $hash = $auth->query()->select(['password_hash'])->from('users')->first()['password_hash'] ?? '';
 
-    expect(password_needs_rehash($hash, PASSWORD_DEFAULT))->toBeFalse()
+    expect($hash)->toStartWith('$2y$12$')
         ->and($auth->enter())->not->toBe('');
-});
+})->with([
+    'cheaper' => [password_hash('secret', PASSWORD_BCRYPT, ['cost' => 4])],
+    'costlier' => [password_hash('secret', PASSWORD_BCRYPT, ['cost' => 13])],
+    // PHP can be compiled without Argon2
+    ...(defined('PASSWORD_ARGON2ID') ? ['Argon2' => [password_hash('secret', PASSWORD_ARGON2ID)]] : []),
+]);
 
 test('the same cookie keeps working in parallel requests', function () {
     $auth = new AuthFixture();

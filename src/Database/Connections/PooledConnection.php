@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Atria\Database\AbstractClasses;
+namespace Atria\Database\Connections;
 
 use Atria\Async\EventLoop;
 use Atria\Async\Suspension;
@@ -20,8 +20,8 @@ use WeakMap;
 /**
  * Database connection backed by a per-worker pool of ConnectionLinks.
  *
- * Outside Async::run() it behaves like one persistent connection. Inside
- * Async::concurrently() tasks, each task borrows its own link, up to `pool_size`, so
+ * Outside Task::run() it behaves like one persistent connection. Inside
+ * Task::concurrently() tasks, each task borrows its own link, up to `pool_size`, so
  * independent queries run at the same time. A transaction pins its link to
  * the task (or main flow) that opened it.
  *
@@ -30,6 +30,8 @@ use WeakMap;
  * `max_lifetime` (seconds, 0 = never) expires. A statement that fails because
  * the server dropped the connection is retried once on a fresh link, unless it
  * ran inside a transaction.
+ *
+ * @internal Extended by PgSqlConnection and MySqlConnection.
  */
 abstract class PooledConnection implements DatabaseConnection, Resettable
 {
@@ -62,9 +64,13 @@ abstract class PooledConnection implements DatabaseConnection, Resettable
 
     /**
      * @param array<string, mixed> $config
+     * @param (Closure(): int)|null $clock Current Unix time; time() by default.
      */
-    public function __construct(protected array $config = [], ?EventLoop $loop = null)
-    {
+    public function __construct(
+        private readonly array $config = [],
+        ?EventLoop $loop = null,
+        private readonly ?Closure $clock = null,
+    ) {
         $extension = $this->requiredExtension();
 
         if ($extension !== null && !extension_loaded($extension)) {
@@ -271,14 +277,14 @@ abstract class PooledConnection implements DatabaseConnection, Resettable
         }
     }
 
-    protected function causedByLostConnection(QueryException $e, ConnectionLink $link): bool
+    private function causedByLostConnection(QueryException $e, ConnectionLink $link): bool
     {
         return $e->isConnectionError() || !$link->isHealthy();
     }
 
     protected function now(): int
     {
-        return time();
+        return $this->clock !== null ? ($this->clock)() : time();
     }
 
     protected function configString(string $key): ?string

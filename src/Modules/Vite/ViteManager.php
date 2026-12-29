@@ -7,9 +7,10 @@ namespace Atria\Modules\Vite;
 use Atria\Modules\Vite\Exceptions\ViteEntryNotFoundException;
 use Atria\Modules\Vite\Exceptions\ViteManifestNotFoundException;
 
-final class ViteManager
+final readonly class ViteManager
 {
-    public function __construct(private readonly ViteConfig $config) {}
+    /** @internal Created by Config. */
+    public function __construct(private ViteConfig $config) {}
 
     public function tags(): string
     {

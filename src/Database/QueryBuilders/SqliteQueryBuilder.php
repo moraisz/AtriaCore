@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace Atria\Database\QueryBuilders;
 
-use Atria\Database\AbstractClasses\SqlQueryBuilder;
-
-class SqliteQueryBuilder extends SqlQueryBuilder
+/**
+ * @internal Registered by Config for the driver of config/database.php.
+ */
+final class SqliteQueryBuilder extends SqlQueryBuilder
 {
-    protected function unboundedLimit(): ?string
+    protected function unboundedLimit(): string
     {
         return '-1';
     }

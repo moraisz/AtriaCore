@@ -14,7 +14,7 @@ use Atria\Database\Exceptions\QueryException;
  * left alone. Strings are quoted with the connection's escape function, which
  * must use the connection charset (set with mysqli::set_charset()).
  *
- * @internal
+ * @internal Used by MySqlLink.
  */
 final class MySqlPlaceholders
 {

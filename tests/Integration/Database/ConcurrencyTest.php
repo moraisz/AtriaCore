@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use Atria\Async\Async;
+use Atria\Async\Task;
 use Atria\Async\EventLoop;
-use Atria\Database\AbstractClasses\PooledConnection;
+use Atria\Database\Connections\PooledConnection;
 use Atria\Database\Connections\MySqlConnection;
 use Atria\Database\Connections\PgSqlConnection;
 use Atria\Database\Drivers;
@@ -15,7 +15,7 @@ use Atria\Http\Response;
 use Atria\Modules\Auth\AuthConfig;
 use Atria\Modules\Auth\Exceptions\InvalidCredentialsException;
 use Atria\Modules\Auth\Exceptions\TooManyAttemptsException;
-use Atria\Modules\Auth\PasswordHasher;
+use Atria\Modules\Auth\Contracts\PasswordHasher;
 
 /*
  * Concurrent queries on the pooled drivers. Runs with the same
@@ -62,7 +62,7 @@ function sleepQuery(string $driver): string
  */
 function openPool(string $driver, PooledConnection $db, int $connections): void
 {
-    Async::concurrently(...array_fill(0, $connections, fn() => $db->execute(sleepQuery($driver), [0.2])));
+    Task::concurrently(...array_fill(0, $connections, fn() => $db->execute(sleepQuery($driver), [0.2])));
 }
 
 /**
@@ -99,11 +99,11 @@ test('independent queries run at the same time on separate connections', functio
     $db = concurrencyConnection($driver);
 
     // Open the pool first so connection time does not count.
-    Async::concurrently(...array_fill(0, 3, fn() => $db->execute('SELECT 1', [])));
+    Task::concurrently(...array_fill(0, 3, fn() => $db->execute('SELECT 1', [])));
 
     $connections = [];
     $time = elapsed(function () use ($db, $driver, &$connections): void {
-        $connections = Async::concurrently(...array_fill(0, 3, fn() => $db->execute(sleepQuery($driver), [0.2])->rows[0]['conn']));
+        $connections = Task::concurrently(...array_fill(0, 3, fn() => $db->execute(sleepQuery($driver), [0.2])->rows[0]['conn']));
     });
 
     expect($time)->toBeLessThan(0.45)
@@ -115,7 +115,7 @@ test('pool_size caps the number of connections', function (string $driver) {
     $connections = [];
 
     $time = elapsed(function () use ($db, $driver, &$connections): void {
-        $connections = Async::concurrently(...array_fill(0, 4, fn() => $db->execute(sleepQuery($driver), [0.1])->rows[0]['conn']));
+        $connections = Task::concurrently(...array_fill(0, 4, fn() => $db->execute(sleepQuery($driver), [0.1])->rows[0]['conn']));
     });
 
     expect(array_unique($connections))->toHaveCount(2)
@@ -131,14 +131,14 @@ test('values come back with PHP types inside and outside tasks', function (strin
     $expected = ['i' => 7, 'big' => 9000000000, 'f' => 1.5, 'n' => '10.25', 't' => 'x', 'missing' => null];
 
     expect($db->execute($sql, $bindings)->rows[0])->toBe($expected)
-        ->and(Async::run(fn() => $db->execute($sql, $bindings)->rows[0])->await())->toBe($expected);
+        ->and(Task::run(fn() => $db->execute($sql, $bindings)->rows[0])->await())->toBe($expected);
 })->with('pooled drivers');
 
 test('strings reach the server intact inside tasks', function (string $driver) {
     $db = concurrencyConnection($driver);
     $tricky = "O'Brien \\ \"quoted\" ção 🚀 ' OR '1'='1";
 
-    $value = Async::run(fn() => $db->execute('SELECT ? AS v', [$tricky])->rows[0]['v'])->await();
+    $value = Task::run(fn() => $db->execute('SELECT ? AS v', [$tricky])->rows[0]['v'])->await();
 
     expect($value)->toBe($tricky);
 })->with('pooled drivers');
@@ -150,7 +150,7 @@ test('query errors carry the SQLSTATE and leave the connection usable', function
         $run = fn() => $db->execute('SELECT * FROM missing_concurrency_table', []);
 
         try {
-            $inTask ? Async::run($run)->await() : $run();
+            $inTask ? Task::run($run)->await() : $run();
             $this->fail('Expected a QueryException');
         } catch (QueryException $e) {
             expect($e->sqlState())->toBe($driver === 'pgsql' ? '42P01' : '42S02');
@@ -165,7 +165,7 @@ test('a transaction inside a task keeps its own connection', function (string $d
     $db->execute('DROP TABLE IF EXISTS concurrency_tx_items', []);
     $db->execute('CREATE TABLE concurrency_tx_items (task int NOT NULL)', []);
 
-    Async::concurrently(
+    Task::concurrently(
         ...array_map(static fn(int $task): Closure => static function () use ($db, $driver, $task): void {
             $db->beginTransaction();
             $db->execute('INSERT INTO concurrency_tx_items (task) VALUES (?)', [$task]);
@@ -198,7 +198,7 @@ test('lastInsertId belongs to the task that inserted', function (string $driver)
         [],
     );
 
-    $ids = Async::concurrently(...array_map(
+    $ids = Task::concurrently(...array_map(
         static fn(string $name): Closure => static function () use ($db, $name): array {
             $db->execute('INSERT INTO concurrency_ids (name) VALUES (?)', [$name]);
 
@@ -219,7 +219,7 @@ test('concurrent queries are refused while the main flow holds a transaction', f
     $db->beginTransaction();
 
     try {
-        expect(fn() => Async::concurrently(fn() => $db->execute('SELECT 1', [])))
+        expect(fn() => Task::concurrently(fn() => $db->execute('SELECT 1', [])))
             ->toThrow(LogicException::class, 'transaction is open');
     } finally {
         $db->rollback();
@@ -257,7 +257,7 @@ test('parallel login attempts do not pass the limits', function (string $driver,
 
     openPool($driver, $db, 20);
 
-    $refused = array_sum(Async::concurrently(...array_map(
+    $refused = array_sum(Task::concurrently(...array_map(
         static fn(int $number): Closure => static function () use ($auth, $email, $number): int {
             try {
                 $auth->enter($email($number), 'wrong');
@@ -299,7 +299,7 @@ test('of two password changes at the same time, one is accepted and ends the log
             return false;
         }
     };
-    $accepted = Async::concurrently(fn() => $change(0), fn() => $change(1));
+    $accepted = Task::concurrently(fn() => $change(0), fn() => $change(1));
 
     expect(array_filter($accepted))->toHaveCount(1);
     $winner = (int) array_search(true, $accepted, true);
@@ -336,7 +336,7 @@ test('entering with the old password during a change leaves no login after it', 
             new Response(),
         );
 
-        Async::concurrently(
+        Task::concurrently(
             ...array_fill(0, 4, $enter),
             ...array_map($leave, $leaving),
             ...[fn() => $auth->changePassword($current, $password, $new)],
@@ -355,7 +355,7 @@ test('parallel entries that update an old password hash are all accepted', funct
     $userId = $auth->addUser();
     openPool($driver, $db, 3);
 
-    $tokens = Async::concurrently(...array_fill(0, 3, fn() => $auth->enter()));
+    $tokens = Task::concurrently(...array_fill(0, 3, fn() => $auth->enter()));
 
     expect(array_map($auth->userIdFor(...), $tokens))->toBe([$userId, $userId, $userId]);
 })->with('pooled drivers');
@@ -373,7 +373,7 @@ test('devices leaving while all the logins are ended do not deadlock', function 
         ), array_map(static fn(): string => $auth->enter(), range(1, 8)));
         $endAll = static fn() => $auth->manager->logoutEverywhere($userId);
 
-        Async::concurrently(...array_slice($leave, 0, 2), ...[$endAll], ...array_slice($leave, 2, 4), ...[$endAll], ...array_slice($leave, 6));
+        Task::concurrently(...array_slice($leave, 0, 2), ...[$endAll], ...array_slice($leave, 2, 4), ...[$endAll], ...array_slice($leave, 6));
     }
 
     expect($auth->query()->select(['id'])->from('logins')->execute())->toBe([]);

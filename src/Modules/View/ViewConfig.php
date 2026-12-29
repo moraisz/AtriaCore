@@ -6,9 +6,9 @@ namespace Atria\Modules\View;
 
 use InvalidArgumentException;
 
-final class ViewConfig
+final readonly class ViewConfig
 {
-    public function __construct(public readonly string $viewsPath)
+    public function __construct(public string $viewsPath)
     {
         if ($this->viewsPath === '') {
             throw new InvalidArgumentException('View path must be non-empty.');

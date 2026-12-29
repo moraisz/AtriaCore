@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Atria\Cli\Commands;
 
 use Atria\Database\Migrator;
-use Atria\Cli\Command;
+use Atria\Cli\AbstractClasses\Command;
 use Atria\Cli\Output;
 use Closure;
 
 /**
  * Shared output of the migrate:* commands.
+ *
+ * @internal Extended by the migrate:* commands.
  */
 abstract class MigrateCommand extends Command
 {

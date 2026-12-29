@@ -9,7 +9,7 @@ use ReflectionClass;
 use ReflectionException;
 use Exception;
 
-class Container
+final class Container
 {
     /**
      * @var array<string, mixed> Bindings of interfaces to implementations
@@ -133,6 +133,8 @@ class Container
 
     /**
      * Clears request-scoped services and resets opted-in persistent services.
+     *
+     * @internal Called by App after every request.
      */
     public function flushRequestScope(): void
     {

@@ -6,10 +6,10 @@ namespace Atria\Modules\Mercure;
 
 use Atria\Http\Request;
 
-final class MercureManager
+final readonly class MercureManager
 {
     public function __construct(
-        private readonly MercureConfig $config,
+        private MercureConfig $config,
     ) {}
 
     public function isEnabled(): bool
@@ -69,6 +69,9 @@ final class MercureManager
         return $this->subscribeToken($topics, $ttl);
     }
 
+    /**
+     * @internal Called by Response for the authorization cookie.
+     */
     public function hubPath(): string
     {
         $path = parse_url($this->hubUrl(), PHP_URL_PATH);
@@ -76,6 +79,9 @@ final class MercureManager
         return is_string($path) && $path !== '' ? $path : '/';
     }
 
+    /**
+     * @internal Called by Response for the authorization cookie.
+     */
     public function authorizationCookieDomain(): string
     {
         $this->config->assertEnabled();
@@ -83,6 +89,9 @@ final class MercureManager
         return $this->config->authorizationCookieDomain;
     }
 
+    /**
+     * @internal Called by Response for the authorization cookie.
+     */
     public function shouldUseSecureCookie(?Request $request = null): bool
     {
         $scheme = parse_url($this->hubUrl(), PHP_URL_SCHEME);

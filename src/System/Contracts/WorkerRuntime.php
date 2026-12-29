@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Atria\System\Contracts;
 
+/**
+ * @internal Used by App and EarlyHints to talk to the server; the Core's tests replace it.
+ */
 interface WorkerRuntime
 {
     /** @param callable(): void $handler */

@@ -10,13 +10,13 @@ use Closure;
  * Entry point for concurrent work inside a request, on the thread's EventLoop.
  *
  * ```php
- * [$user, $orders] = Async::concurrently(
+ * [$user, $orders] = Task::concurrently(
  *     fn() => User::findById($id),
  *     fn() => Order::forUser($id),
  * );
  * ```
  */
-final class Async
+final class Task
 {
     private function __construct() {}
 

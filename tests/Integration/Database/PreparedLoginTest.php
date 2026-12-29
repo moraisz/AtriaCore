@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use Atria\Async\Async;
-use Atria\Database\AbstractClasses\PooledConnection;
-use Atria\Modules\Auth\PasswordHasher;
+use Atria\Async\Task;
+use Atria\Database\Connections\PooledConnection;
+use Atria\Modules\Auth\NativePasswordHasher;
 
 /*
  * PostgreSQL keeps the login query planned on each connection. Uses the helpers and
@@ -18,7 +18,7 @@ use Atria\Modules\Auth\PasswordHasher;
 function preparedLogin(array $overrides = []): array
 {
     $db = concurrencyConnection('pgsql', $overrides);
-    $auth = concurrencyAuth('pgsql', $db, new PasswordHasher());
+    $auth = concurrencyAuth('pgsql', $db, new NativePasswordHasher());
     $auth->addUser();
 
     return [$db, $auth, $auth->enter()];
@@ -34,7 +34,7 @@ test('only the login query is prepared, once on each connection', function () {
     [$db, $auth, $token] = preparedLogin(['pool_size' => 1]);
     $before = preparedQueries($db);
 
-    $users = [$auth->userIdFor($token), $auth->userIdFor($token), Async::run(fn() => $auth->userIdFor($token))->await()];
+    $users = [$auth->userIdFor($token), $auth->userIdFor($token), Task::run(fn() => $auth->userIdFor($token))->await()];
 
     expect($before)->toBe(0)
         ->and($users)->toBe([1, 1, 1])
@@ -93,7 +93,7 @@ test('parallel requests prepare the login query on every connection of the pool'
     [$db, $auth, $token] = preparedLogin();
     openPool('pgsql', $db, 4);
 
-    $authenticate = fn(): array => Async::concurrently(...array_fill(0, 8, fn() => $auth->userIdFor($token)));
+    $authenticate = fn(): array => Task::concurrently(...array_fill(0, 8, fn() => $auth->userIdFor($token)));
 
     expect([...$authenticate(), ...$authenticate()])->toBe(array_fill(0, 16, 1));
 });

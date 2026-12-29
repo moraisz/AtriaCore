@@ -17,8 +17,11 @@ abstract class Model
     /** @return array<int, string> */
     abstract protected static function fillable(): array;
 
-    /** @param Closure(): QueryBuilder $resolver */
-    public static function setResolver(Closure $resolver): void
+    /**
+     * @internal Called by Config with the query builder of the container.
+     * @param Closure(): QueryBuilder $resolver
+     */
+    final public static function setResolver(Closure $resolver): void
     {
         self::$resolver = $resolver;
     }

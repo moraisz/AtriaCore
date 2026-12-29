@@ -4,23 +4,23 @@ declare(strict_types=1);
 
 namespace Tests\Fixtures\config;
 
-use Atria\Helpers\EnvHelper;
+use Atria\Helpers\Env;
 
 return [
-    'default' => EnvHelper::env('DB_CONNECTION', 'sqlite'),
+    'default' => Env::get('DB_CONNECTION', 'sqlite'),
     'connections' => [
         'sqlite' => [
             'driver' => 'sqlite',
-            'database' => EnvHelper::env('DB_DATABASE', __DIR__ . '/../database/database.sqlite'),
+            'database' => Env::get('DB_DATABASE', __DIR__ . '/../database/database.sqlite'),
             'prefix' => '',
         ],
         'pgsql' => [
             'driver' => 'pgsql',
-            'host' => EnvHelper::env('DB_HOST', 'localhost'),
-            'port' => EnvHelper::env('DB_PORT', 5432),
-            'database' => EnvHelper::env('DB_DATABASE', 'myapp'),
-            'username' => EnvHelper::env('DB_USERNAME', 'user'),
-            'password' => EnvHelper::env('DB_PASSWORD', 'password'),
+            'host' => Env::get('DB_HOST', 'localhost'),
+            'port' => Env::int('DB_PORT', 5432),
+            'database' => Env::get('DB_DATABASE', 'myapp'),
+            'username' => Env::get('DB_USERNAME', 'user'),
+            'password' => Env::get('DB_PASSWORD', 'password'),
             'charset' => 'utf8',
             'prefix' => '',
             'schema' => 'public',
