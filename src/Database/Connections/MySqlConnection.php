@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Atria\Database\Connections;
 
-use Atria\Database\AbstractClasses\PooledConnection;
 use Atria\Database\Contracts\ConnectionLink;
 
 /**

@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Atria\Database\QueryBuilders;
 
-use Atria\Database\AbstractClasses\SqlQueryBuilder;
-
 class PgSqlQueryBuilder extends SqlQueryBuilder
 {
     public function createIndex(string $indexName, string $tableName, array $columns): self

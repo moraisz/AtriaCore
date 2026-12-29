@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use Atria\Async\Async;
-use Atria\Database\AbstractClasses\PooledConnection;
+use Atria\Database\Connections\PooledConnection;
 use Atria\Modules\Auth\PasswordHasher;
 
 /*

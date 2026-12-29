@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Atria\Async\Async;
 use Atria\Async\EventLoop;
-use Atria\Database\AbstractClasses\PooledConnection;
+use Atria\Database\Connections\PooledConnection;
 use Atria\Database\Connections\MySqlConnection;
 use Atria\Database\Connections\PgSqlConnection;
 use Atria\Database\Drivers;

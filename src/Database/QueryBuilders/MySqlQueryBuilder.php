@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Atria\Database\QueryBuilders;
 
-use Atria\Database\AbstractClasses\SqlQueryBuilder;
-
 /**
  * MySQL/MariaDB dialect. Without RETURNING, a single-row INSERT is read back
  * through its generated `id`; explicit returning() calls are rejected.

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Atria\Database\AbstractClasses;
+namespace Atria\Database\Connections;
 
 use Atria\Async\EventLoop;
 use Atria\Async\Suspension;

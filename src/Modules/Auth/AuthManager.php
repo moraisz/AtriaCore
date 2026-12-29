@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Atria\Modules\Auth;
 
 use Closure;
-use Atria\Database\AbstractClasses\SqlQueryBuilder;
+use Atria\Database\QueryBuilders\SqlQueryBuilder;
 use Atria\Database\Contracts\QueryBuilder;
 use Atria\Database\Exceptions\QueryException;
 use Atria\Http\Exceptions\HttpException;
