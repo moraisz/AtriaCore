@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-use Atria\Modules\Auth\PasswordHasher;
+use Atria\Modules\Auth\Contracts\PasswordHasher;
 
 /**
  * Waits after each password check, so that what runs in parallel can change the
  * password in between. Its new hashes are cheap, and always due for an update.
  */
-final class SlowHasher extends PasswordHasher
+final class SlowHasher implements PasswordHasher
 {
     /** @param Closure(): mixed $wait */
     public function __construct(private readonly Closure $wait) {}
@@ -18,16 +18,21 @@ final class SlowHasher extends PasswordHasher
         return password_hash($password, PASSWORD_BCRYPT, ['cost' => 4]);
     }
 
-    public function verifyAtFullCost(string $password, string $hash): bool
-    {
-        return $this->verify($password, $hash);
-    }
-
     public function verify(string $password, string $hash): bool
     {
-        $valid = parent::verify($password, $hash);
+        $valid = password_verify($password, $hash);
         ($this->wait)();
 
         return $valid;
+    }
+
+    public function needsRehash(string $hash): bool
+    {
+        return true;
+    }
+
+    public function unknownUserHash(): string
+    {
+        return 'unknown user';
     }
 }

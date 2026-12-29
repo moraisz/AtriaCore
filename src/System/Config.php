@@ -27,6 +27,8 @@ use Atria\Cli\Output;
 use Atria\Cli\CommandRunner;
 use Atria\Modules\Auth\AuthConfig;
 use Atria\Modules\Auth\AuthManager;
+use Atria\Modules\Auth\Contracts\PasswordHasher;
+use Atria\Modules\Auth\NativePasswordHasher;
 use Atria\Modules\Auth\Exceptions\AuthNotConfiguredException;
 use Atria\Modules\Auth\Middlewares\AuthMiddleware;
 use Atria\Modules\Auth\Middlewares\GuestMiddleware;
@@ -272,6 +274,10 @@ class Config
             $container->singleton(AuthConfig::class, fn(): AuthConfig => $authConfig);
         }
 
+        if (!$container->has(PasswordHasher::class)) {
+            $container->singleton(PasswordHasher::class, NativePasswordHasher::class);
+        }
+
         if (!$container->has(AuthManager::class)) {
             $container->singleton(
                 AuthManager::class,
@@ -280,6 +286,12 @@ class Config
 
                     if (!$authConfig instanceof AuthConfig) {
                         throw new \RuntimeException('Invalid auth config binding.');
+                    }
+
+                    $passwordHasher = $container->make(PasswordHasher::class);
+
+                    if (!$passwordHasher instanceof PasswordHasher) {
+                        throw new \RuntimeException('Invalid password hasher binding.');
                     }
 
                     return new AuthManager(
@@ -293,6 +305,7 @@ class Config
                             return $queryBuilder;
                         },
                         $authConfig,
+                        $passwordHasher,
                     );
                 },
             );

@@ -11,6 +11,7 @@ use Atria\Database\Exceptions\QueryException;
 use Atria\Http\Exceptions\HttpException;
 use Atria\Http\Request;
 use Atria\Http\Response;
+use Atria\Modules\Auth\Contracts\PasswordHasher;
 use Atria\Modules\Auth\Data\AuthenticatedPrincipal;
 use Atria\Modules\Auth\Exceptions\AuthenticationException;
 use Atria\Modules\Auth\Exceptions\InvalidCredentialsException;
@@ -39,7 +40,7 @@ final class AuthManager
     public function __construct(
         Closure $queryBuilderResolver,
         private AuthConfig $config,
-        private PasswordHasher $passwordHasher = new PasswordHasher(),
+        private PasswordHasher $passwordHasher = new NativePasswordHasher(),
         private ?Closure $clock = null,
     ) {
         $this->queryBuilderResolver = $queryBuilderResolver;
@@ -71,7 +72,7 @@ final class AuthManager
             $request,
             is_string($row['email'] ?? null) ? $row['email'] : $email,
             $password,
-            $storedHash !== '' ? $storedHash : PasswordHasher::UNKNOWN_USER_HASH,
+            $storedHash !== '' ? $storedHash : $this->passwordHasher->unknownUserHash(),
         );
         $user = $row !== null ? $this->principalFromRow($row) : null;
 
@@ -308,7 +309,7 @@ final class AuthManager
             $email,
             $request->getClientIp(),
             $this->now(),
-            fn(): bool => $this->passwordHasher->verifyAtFullCost($password, $storedHash),
+            fn(): bool => $this->passwordHasher->verify($password, $storedHash),
         );
     }
 

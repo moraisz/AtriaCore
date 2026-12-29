@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Atria\Async\Async;
 use Atria\Database\AbstractClasses\PooledConnection;
-use Atria\Modules\Auth\PasswordHasher;
+use Atria\Modules\Auth\NativePasswordHasher;
 
 /*
  * PostgreSQL keeps the login query planned on each connection. Uses the helpers and
@@ -18,7 +18,7 @@ use Atria\Modules\Auth\PasswordHasher;
 function preparedLogin(array $overrides = []): array
 {
     $db = concurrencyConnection('pgsql', $overrides);
-    $auth = concurrencyAuth('pgsql', $db, new PasswordHasher());
+    $auth = concurrencyAuth('pgsql', $db, new NativePasswordHasher());
     $auth->addUser();
 
     return [$db, $auth, $auth->enter()];

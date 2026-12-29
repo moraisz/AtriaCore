@@ -7,7 +7,7 @@ use Atria\Http\Response;
 use Atria\Modules\Auth\AuthConfig;
 use Atria\Modules\Auth\Data\AuthenticatedPrincipal;
 use Atria\Modules\Auth\Exceptions\InvalidCredentialsException;
-use Atria\Modules\Auth\PasswordHasher;
+use Atria\Modules\Auth\PasswordWork;
 
 const AUTH_MINUTE = 60;
 const AUTH_DAY = 86400;
@@ -76,24 +76,15 @@ test('a login that is not committed sends no cookie', function () {
 });
 
 test('a wrong password costs the same work for an unknown email and for an account of any cost', function (?string $storedHash) {
-    $hasher = new class extends PasswordHasher {
-        public int $rounds = 0;
-
-        public function verify(string $password, string $hash): bool
-        {
-            // The first field of a bcrypt hash after its version is the base-2 logarithm of its rounds
-            $this->rounds += 2 ** (int) explode('$', $hash)[2];
-
-            return parent::verify($password, $hash);
-        }
-    };
-    $auth = new AuthFixture($hasher);
+    $auth = new AuthFixture();
     if ($storedHash !== null) {
         $auth->query()->insertInto('users', ['email', 'password_hash'])->values(['ana@example.com', $storedHash])->execute();
     }
 
+    PasswordWork::$rounds = 0;
+
     expect(fn() => $auth->enter(password: 'wrong'))->toThrow(InvalidCredentialsException::class)
-        ->and($hasher->rounds)->toBe(4096)
+        ->and(PasswordWork::$rounds)->toBe(4096)
         // What new passwords cost
         ->and(password_get_info(password_hash('secret', PASSWORD_DEFAULT))['options'])->toBe(['cost' => 12]);
 })->with([
