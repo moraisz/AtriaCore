@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Atria\Cli\Command;
+use Atria\Cli\AbstractClasses\Command;
 use Atria\Cli\Input;
 use Atria\Cli\Output;
 use Atria\Database\AbstractClasses\Model;
