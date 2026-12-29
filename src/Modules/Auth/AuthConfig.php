@@ -6,9 +6,13 @@ namespace Atria\Modules\Auth;
 
 use InvalidArgumentException;
 
-final class AuthConfig
+final readonly class AuthConfig
 {
-    /** Uses of a login are recorded at most this often, so shorter idle times cannot be measured. */
+    /**
+     * Uses of a login are recorded at most this often, so shorter idle times cannot be measured.
+     *
+     * @internal Used by AuthManager.
+     */
     public const int LAST_USE_INTERVAL_SECONDS = 300;
 
     private const int MIN_IDLE_SECONDS = 2 * self::LAST_USE_INTERVAL_SECONDS;
@@ -20,17 +24,17 @@ final class AuthConfig
     ];
 
     public function __construct(
-        public readonly string $loginCookie = 'login_token',
-        public readonly bool $cookieSecure = true,
-        public readonly string $cookieSameSite = 'Lax',
-        public readonly string $redirectGuestTo = '/login',
-        public readonly string $redirectAuthenticatedTo = '/',
-        public readonly int $loginIdleSeconds = 7 * 86400,
-        public readonly int $loginMaxSeconds = 30 * 86400,
-        public readonly int $passwordMinLength = 12,
-        public readonly int $attemptsPerEmail = 5,
-        public readonly int $attemptsPerIp = 50,
-        public readonly int $attemptsWindow = 900,
+        public string $loginCookie = 'login_token',
+        public bool $cookieSecure = true,
+        public string $cookieSameSite = 'Lax',
+        public string $redirectGuestTo = '/login',
+        public string $redirectAuthenticatedTo = '/',
+        public int $loginIdleSeconds = 7 * 86400,
+        public int $loginMaxSeconds = 30 * 86400,
+        public int $passwordMinLength = 12,
+        public int $attemptsPerEmail = 5,
+        public int $attemptsPerIp = 50,
+        public int $attemptsWindow = 900,
     ) {
         if ($this->loginCookie === '') {
             throw new InvalidArgumentException('Auth login cookie name must be non-empty.');

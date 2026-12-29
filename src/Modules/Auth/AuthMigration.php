@@ -9,6 +9,8 @@ use Atria\Database\AbstractClasses\Migration;
 /**
  * Checks the tables that already exist, because creating one that exists does nothing:
  * the module would use, and later delete, a table of the application.
+ *
+ * @internal Extended by the migrations of the Auth module.
  */
 abstract class AuthMigration extends Migration
 {

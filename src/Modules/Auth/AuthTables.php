@@ -9,11 +9,13 @@ use Atria\Database\Contracts\QueryBuilder;
 
 /**
  * What the classes that write to the module's tables share.
+ *
+ * @internal Used by AuthManager and AttemptLimiter.
  */
 trait AuthTables
 {
     /** @var Closure(): QueryBuilder */
-    private Closure $queryBuilderResolver;
+    private readonly Closure $queryBuilderResolver;
 
     private function queryBuilder(): QueryBuilder
     {

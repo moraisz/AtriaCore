@@ -5,14 +5,15 @@ declare(strict_types=1);
 namespace Tests\Unit\Atria\Architecture;
 
 use Atria\Http\Exceptions\HttpException;
+use Atria\Modules\Auth\Exceptions\AuthenticationException;
 use Tests\Fixtures\architecture\Nested\Deeper\OpenService;
 use Tests\Fixtures\architecture\Nested\Deeper\SecondOpenService;
 
 /** Namespaces under Atria\ where the rule already applies, with everything below them. */
-const CLOSED_NAMESPACES = ['Async', 'Cli', 'Helpers', 'Http', 'System'];
+const CLOSED_NAMESPACES = ['Async', 'Cli', 'Helpers', 'Http', 'Modules', 'System'];
 
 /** Concrete classes that exist to be specialized (docs/01-architecture.md). */
-const OPEN_CLASSES = [HttpException::class];
+const OPEN_CLASSES = [HttpException::class, AuthenticationException::class];
 
 /**
  * The classes declared in the files of a directory and its subdirectories, whatever

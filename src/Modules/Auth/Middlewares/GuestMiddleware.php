@@ -11,7 +11,7 @@ use Atria\Http\Response;
 
 final class GuestMiddleware extends Middleware
 {
-    public function __construct(private AuthManager $authManager) {}
+    public function __construct(private readonly AuthManager $authManager) {}
 
     public function handle(Request $request, Response $response, callable $next): Response
     {

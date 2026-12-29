@@ -23,7 +23,7 @@ use Atria\Modules\Auth\Exceptions\TooManyAttemptsException;
  * per active login, with only the hash of its token; deleting the row revokes the
  * login from the next request on. Dates are stored in UTC.
  */
-final class AuthManager
+final readonly class AuthManager
 {
     use AuthTables;
 
@@ -31,7 +31,7 @@ final class AuthManager
     private const int EMAIL_LENGTH = 100;
     private const int NAME_LENGTH = 100;
 
-    private readonly AttemptLimiter $attemptLimiter;
+    private AttemptLimiter $attemptLimiter;
 
     /**
      * @param Closure(): QueryBuilder $queryBuilderResolver
