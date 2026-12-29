@@ -417,9 +417,9 @@ may also ship their own short script, like Atria's `./atria`, that requires
 | --- | --- |
 | `list` (default) | Commands grouped by prefix |
 | `migrate:run` | Run pending migrations; Ctrl+C stops after the current one |
-| `migrate:rollback [--steps=N] [--all]` | Roll back the last batches |
+| `migrate:rollback [--steps=N] [--all]` | Roll back the last batches, without confirmation; deletes their tables and data |
 | `migrate:status` | Table of migrations, batches and Ran/Pending |
-| `migrate:fresh [--force]` | Drop every table and migrate again; asks for confirmation, and without a terminal (or with `-n`) runs only with `--force` |
+| `migrate:fresh [--force]` | Drop every table of the database, also those that no migration created, and migrate again; asks for confirmation, and without a terminal (or with `-n`) runs only with `--force` |
 | `key:generate` | Print a new random key, such as the Mercure ones (only the key goes to stdout) |
 | `tls:trust [--address=URL]` | Save the root certificate of Caddy's local CA and print how to trust it |
 
@@ -486,6 +486,11 @@ The CLI uses PHP extensions only when present, and works without them:
 
 Colors are used only when stdout is a terminal (`stream_isatty()`) and `NO_COLOR` is
 unset; prompts are skipped (defaults used) when STDIN is not a terminal.
+
+Rolling back a migration that creates a table drops the table with its rows, even if it existed
+before: `create()` does nothing when the table exists, but the migration is recorded all the same.
+With Auth, that includes `users`, so `--all`, or enough `--steps`, deletes every account. Check
+the batches in `migrate:status` and make a backup first.
 
 Migrations behind the commands: `Migrator::run()` and `rollback()` accept a progress
 callback and a stop check and return the migrations they handled; `status()` lists every

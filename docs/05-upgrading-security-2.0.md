@@ -199,21 +199,26 @@ Run the migrations with the code of 2.0, while no version answers requests:
 
 1. Build the new version, without starting it.
 2. Stop 1.x on every server.
-3. Back up the database.
-4. Check what will run. `create_logins_table` and `create_login_attempts_table` must be pending:
+3. Back up the database, and check that the backup can be restored. It is the way to
+   [go back](#going-back-to-1x), and the next steps delete data.
+4. Look for tables named `refresh_tokens`, `logins` or `login_attempts` that your application uses
+   for something other than the auth of 1.x, and rename them. The migrations delete `refresh_tokens`, whoever created it, and do not change the other
+   two if they exist. A `users` table of your own is in
+   [Users in another table](#users-in-another-table).
+5. Check what will run. `create_logins_table` and `create_login_attempts_table` must be pending:
 
    ```bash
    vendor/bin/atria migrate:status
    ```
 
-5. Run the migrations, once:
+6. Run the migrations, once:
 
    ```bash
    vendor/bin/atria migrate:run
    ```
 
-6. If the users were in another table, [move them](#users-in-another-table).
-7. Start 2.0.
+7. If the users were in another table, [move them](#users-in-another-table).
+8. Start 2.0.
 
 `create_logins_table` also drops `refresh_tokens`. If 1.x is still running, its logins fail from
 then on. If 2.0 starts before the migrations, pages without auth work and every login is a 500.
@@ -241,12 +246,15 @@ docker compose run --rm app ./atria migrate:run
 
 The module uses only `users`, with the columns `id`, `name`, `email` (unique, up to 100
 characters) and `password_hash`. Hashes of `password_hash()` keep working. The migration creates
-the table only if it does not exist, and says nothing when it does:
+the table only if it does not exist, and says nothing when it does. Change these tables only after
+the backup of step 8:
 
 - **Users in a table with another name**: run the migrations and copy the users before starting
   2.0. Keep the ids if other tables refer to them.
 - **A `users` table of your own, with other columns**: rename it before the migrations, then copy
   the users. Otherwise the migrations succeed and every login fails.
+- **A `users` table of your own, with these columns**: it is used as it is. From then on
+  `migrate:rollback` can delete it: see [Going back to 1.x](#going-back-to-1x).
 
 With the users in `accounts`, for example:
 
@@ -263,12 +271,47 @@ migration of its own.
 
 ## Going back to 1.x
 
-Stop 2.0 and undo its migrations with the code of 2.0, because 1.x does not have those files:
+**Restore the backup of step 8.** It works in every case. What was written after the backup, such
+as new accounts and changed passwords, is lost.
+
+1. Stop 2.0.
+2. Restore the backup into an empty database. Restoring over the current one leaves the tables of
+   2.0 behind, or fails because of them.
+3. Start 1.x with its old environment. Everyone who entered in 2.0 has to enter once more.
+
+### Without losing what 2.0 wrote
+
+`migrate:rollback` keeps the new accounts, but **it can delete the `users` table with all the
+accounts**. Rolling back `create_users_table` drops `users`, even when the table existed before the
+migration, which then changed nothing. This happens to applications that had `driver` set to
+`custom` or `off` and their own `users` table: 1.x never recorded that migration, so 2.0 records it
+in its own batch.
+
+Make another backup and read the Batch column of `migrate:status`, with the code of 2.0. The
+rollback reverts every migration with the highest number:
+
+```text
+| 0000_00_00_000000_create_users_table          | 1 | Ran |
+| 0000_00_00_000001_create_refresh_tokens_table | 1 | Ran |
+| 0000_00_00_000002_create_logins_table         | 2 | Ran |
+| 0000_00_00_000003_create_login_attempts_table | 2 | Ran |
+```
+
+Roll back only when all of this is true. Otherwise, restore the backup:
+
+- `create_logins_table` and `create_login_attempts_table` have the highest number of the table.
+- `create_users_table` and `create_refresh_tokens_table` have a lower number, as above. **With the
+  same number, the rollback deletes `users`**, or stops halfway when a foreign key refers to it, and
+  1.x does not work in either case.
+- Any other migration with the highest number can be reverted too: its tables and columns are
+  deleted with their data.
+
+Then, with 2.0 stopped, run it **once**:
 
 ```bash
 vendor/bin/atria migrate:rollback
 ```
 
-It reverts the whole last batch, including migrations of the application that ran together, so
-check `migrate:status` first. Then start 1.x with its old environment. `refresh_tokens` returns
-empty: everyone has to enter once more.
+A second run, `--steps=2` or `--all` reverts the batch of 1.x and deletes `users`. After the
+single rollback `refresh_tokens` exists again, empty, and 1.x can start with its old environment.
+Everyone has to enter once more.
