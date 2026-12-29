@@ -28,6 +28,7 @@ how to contribute changes safely.
 
 | Guide | Purpose |
 | --- | --- |
+| [Upgrading to 2.0](upgrading/00-index.md) | Start here: every step from 1.x to 2.0, in order, with the deploy at the end. |
 | [Upgrading to 2.0: Security](upgrading/2.0-security.md) | Steps to take the auth, CSRF, and configuration of an application from 1.x to 2.0. |
 | [Upgrading to 2.0: Classes and Extension Points](upgrading/2.0-classes.md) | New names, closed classes, and the container rule for the code of an application from 1.x. |
 
