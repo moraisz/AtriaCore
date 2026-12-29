@@ -95,7 +95,7 @@ conexão é criada.
 | `username` | `string` | Obrigatória | O usuário. | Vazio. |
 | `password` | `string` | Obrigatória | A senha. | Vazio: um usuário sem senha não consegue se conectar. |
 | `charset` | `string` | `utf8mb4` | O charset da conexão. Só `mysql` e `mariadb` o leem, e um valor vazio dá o padrão. | Um que o servidor ou a extensão não conheça. |
-| `pool_size` | `int` | `4` | O máximo de conexões que cada worker abre para [queries concorrentes](../enUS/modules/database.md#concurrent-queries). | Nada: abaixo de 1 conta como 1, e um valor que não é número dá o padrão. |
+| `pool_size` | `int` | `4` | O máximo de conexões que cada worker abre para [queries concorrentes](modules/database.md#queries-concorrentes). | Nada: abaixo de 1 conta como 1, e um valor que não é número dá o padrão. |
 | `max_lifetime` | `int` | `0` | A idade, em segundos, a partir da qual uma conexão é fechada no fim de um request. `0` a mantém aberta. | Nada: um valor negativo ou que não é número conta como `0`. |
 
 `sqlite`:
@@ -134,7 +134,7 @@ Todas as chaves são obrigatórias e precisam ter o tipo exato, mesmo com o Merc
 
 | Chave | Tipo | Efeito | Recusados |
 | --- | --- | --- | --- |
-| `enabled` | `bool` | Liga o [Mercure](../enUS/modules/mercure.md). Com ele desligado, usá-lo lança uma exceção. | Qualquer outro tipo. |
+| `enabled` | `bool` | Liga o [Mercure](modules/mercure.md). Com ele desligado, usá-lo lança uma exceção. | Qualquer outro tipo. |
 | `hub_url` | `string` | O endereço do hub para os navegadores, que pode ser só um caminho. O cookie de autorização tira dele o seu path e é `Secure` quando ele começa com `https`. Sem um esquema, o cookie é `Secure` quando o request é HTTPS. | Qualquer outro tipo. Vazio só falha quando o endereço é usado. |
 | `subscribe_jwt_key` | `string` | A chave que assina os tokens dos assinantes. Precisa ser a mesma que o hub verifica. | Qualquer outro tipo. Com o Mercure ligado, uma chave com menos de 32 bytes ou que contém `CHANGE-ME`, em maiúsculas ou minúsculas. |
 | `subscribe_jwt_ttl` | `int` | Por quanto tempo um token é válido, em segundos. | Qualquer outro tipo, e menos de 1. |
@@ -158,11 +158,11 @@ Recusados: uma classe que não existe ou que não tem um método estático `regi
 
 | Chave | Tipo | Padrão | Efeito | Recusados |
 | --- | --- | --- | --- | --- |
-| `views` | `string` | Obrigatória | O diretório das [views](../enUS/modules/views.md). Uma view fora dele nunca é renderizada. | Qualquer outro tipo, e vazio. Um diretório que não existe só falha quando uma view é renderizada. |
+| `views` | `string` | Obrigatória | O diretório das [views](modules/views.md). Uma view fora dele nunca é renderizada. | Qualquer outro tipo, e vazio. Um diretório que não existe só falha quando uma view é renderizada. |
 
 ## `config/auth.php`
 
-Liga o [módulo Auth](../enUS/modules/auth.md). Todas as chaves têm um padrão, então o arquivo pode
+Liga o [módulo Auth](modules/auth.md). Todas as chaves têm um padrão, então o arquivo pode
 retornar um array vazio.
 
 | Chave | Tipo | Padrão | Efeito | Recusados |
@@ -192,7 +192,7 @@ Variáveis convencionais: `AUTH_REDIRECT_GUEST_TO`, `AUTH_REDIRECT_AUTHENTICATED
 
 ## `config/vite.php`
 
-Liga o [módulo Vite](../enUS/modules/vite.md). Quando o arquivo existe, todas as suas chaves são
+Liga o [módulo Vite](modules/vite.md). Quando o arquivo existe, todas as suas chaves são
 obrigatórias.
 
 | Chave | Tipo | Efeito | Recusados |
@@ -204,7 +204,7 @@ obrigatórias.
 ## `config/commands.php`
 
 Uma lista de nomes de classes, sem chaves, adicionadas aos comandos do Core
-([CLI](../enUS/modules/cli.md)). Um comando com o nome de um comando do Core o substitui.
+([CLI](modules/cli.md)). Um comando com o nome de um comando do Core o substitui.
 
 Recusados: uma classe que não existe ou que não estende `Atria\Cli\AbstractClasses\Command`. Nenhum
 comando do `atria` roda até que isso seja corrigido.

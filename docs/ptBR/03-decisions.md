@@ -24,7 +24,7 @@ e sem nenhum build.
 - Renderizar a página sem as tags quando o Vite não está configurado. Em vez disso, `viteTags()`
   lança uma exceção, porque a página ficaria sem CSS ou JS.
 
-Guias: [Views](../enUS/modules/views.md) e [Vite](../enUS/modules/vite.md).
+Guias: [Views](modules/views.md) e [Vite](modules/vite.md).
 
 ## Sem imagem base
 
@@ -42,7 +42,7 @@ release. Se o Core voltar a ter extensões Go, esta decisão precisa ser revista
   produção, e nada próprio para distribuir.
 - Um conjunto fixo de módulos Caddy pré-compilados: as aplicações não poderiam usar nenhum outro.
 
-Guia: [FrankenPHP](../enUS/modules/frankenphp.md).
+Guia: [FrankenPHP](modules/frankenphp.md).
 
 ## O login usa um token opaco, não um JWT
 
@@ -69,7 +69,7 @@ porque a revogação é imediata.
 - A sessão nativa do PHP: os seus arquivos são locais, o que não serve a vários servidores, e
   não permitem listar nem revogar os logins de um usuário.
 
-Guia: [Autenticação](../enUS/modules/auth.md).
+Guia: [Autenticação](modules/auth.md).
 
 ## O CSRF é verificado por header
 
@@ -91,7 +91,7 @@ aplicação receba o `Host` público e saiba que a conexão era HTTPS.
   (17,7 µs contra 0,03 µs dos headers) e de um campo em todo formulário.
 - Um middleware por rota: ainda poderia ser esquecido.
 
-Guia: [CSRF](../enUS/modules/http.md#csrf).
+Guia: [CSRF](modules/http.md#csrf).
 
 ## As classes concretas são finais
 
@@ -144,8 +144,8 @@ com PDO. O SQLite não tem API assíncrona, então as suas queries não se sobre
   mesma que com PDO. Ele só reduziu o número de conexões à metade, e o efeito no percentil 99
   da latência foi inconclusivo.
 
-Guia: [Banco de dados e migrations](../enUS/modules/database.md), com os passos para
-[deixar o PDO](../enUS/modules/database.md#upgrading-to-20).
+Guia: [Banco de dados e migrations](modules/database.md), com os passos para
+[deixar o PDO](modules/database.md#migração-para-a-20).
 
 ## Um event loop próprio, com Fibers
 
@@ -166,5 +166,5 @@ quatro vezes mais workers.
 - Um método paralelo do cliente HTTP, como `Http::parallel`: `Task::concurrently()`
   já sobrepõe as suas chamadas.
 
-Guias: [Async](../enUS/modules/async.md) e
+Guias: [Async](modules/async.md) e
 [Threads e concorrência](02-runtime-lifecycle.md#threads-e-concorrência).

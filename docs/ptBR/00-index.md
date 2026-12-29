@@ -17,15 +17,15 @@ Ela também está disponível em [inglês](../enUS/00-index.md).
 
 | Módulo | Conteúdo |
 | --- | --- |
-| [HTTP](../enUS/modules/http.md) | Requests, upload de arquivos, o que o servidor precisa fornecer, o cliente HTTP e a verificação de CSRF. |
-| [Banco de dados e migrations](../enUS/modules/database.md) | Drivers, queries, migrations, o pool de conexões e queries concorrentes. |
-| [Async](../enUS/modules/async.md) | O event loop, tarefas concorrentes e o que acontece quando uma falha. |
-| [Autenticação](../enUS/modules/auth.md) | Logins, senhas e limites de tentativas. |
-| [Views](../enUS/modules/views.md) | Templates PHP e o front end padrão. |
-| [Vite](../enUS/modules/vite.md) | A integração opcional com o Vite. |
-| [Mercure](../enUS/modules/mercure.md) | Chaves e autorização do hub Mercure. |
-| [CLI](../enUS/modules/cli.md) | Os comandos do `atria` e como uma aplicação adiciona os seus. |
-| [FrankenPHP](../enUS/modules/frankenphp.md) | O que a aplicação fornece para rodar no FrankenPHP. |
+| [HTTP](modules/http.md) | Requests, upload de arquivos, o que o servidor precisa fornecer, o cliente HTTP e a verificação de CSRF. |
+| [Banco de dados e migrations](modules/database.md) | Drivers, queries, migrations, o pool de conexões e queries concorrentes. |
+| [Async](modules/async.md) | O event loop, tarefas concorrentes e o que acontece quando uma falha. |
+| [Autenticação](modules/auth.md) | Logins, senhas e limites de tentativas. |
+| [Views](modules/views.md) | Templates PHP e o front end padrão. |
+| [Vite](modules/vite.md) | A integração opcional com o Vite. |
+| [Mercure](modules/mercure.md) | Chaves e autorização do hub Mercure. |
+| [CLI](modules/cli.md) | Os comandos do `atria` e como uma aplicação adiciona os seus. |
+| [FrankenPHP](modules/frankenphp.md) | O que a aplicação fornece para rodar no FrankenPHP. |
 
 ## Migração
 

@@ -19,7 +19,7 @@ opcionais: os módulos Auth e Vite só são registrados quando o arquivo deles e
 O ponto de entrada da CLI segue o mesmo modelo de configuração. `bin/atria` cria um `App`
 com o diretório `config/` do projeto atual e chama `App::handleCommand()`, que
 configura o container para a CLI e entrega os argumentos a `Atria\Cli\CommandRunner`
-(veja [CLI](../enUS/modules/cli.md)).
+(veja [CLI](modules/cli.md)).
 
 ### Variáveis de ambiente na configuração
 
@@ -45,7 +45,7 @@ Para cada request, o runtime segue esta sequência:
 1. Monta um `Atria\Http\Request` a partir das variáveis globais do PHP.
 2. Compara o método e o caminho do request com as rotas registradas.
 3. Responde 403 quando o request altera estado e vem de outro site
-   (veja [CSRF](../enUS/modules/http.md#csrf)).
+   (veja [CSRF](modules/http.md#csrf)).
 4. Envia os Early Hints, quando estão ligados e o request se qualifica.
 5. Resolve os middleware da rota e o controller pelo container.
 6. Executa os middleware em volta do callback da rota.
@@ -193,7 +193,7 @@ A regra não depende do que está ativo: `AuthManager` também é recusado sem `
 Já um `Output` é passado a `App::handleCommand()`.
 
 Com o seu próprio `QueryBuilder`, uma aplicação não tem a query preparada que identifica o
-login no PostgreSQL ([Queries concorrentes](../enUS/modules/database.md#concurrent-queries)). O módulo
+login no PostgreSQL ([Queries concorrentes](modules/database.md#queries-concorrentes)). O módulo
 Auth então executa essa query do jeito comum, com os mesmos resultados.
 
 Dentro do Core, `Atria\System\CoreServices` guarda as duas listas. Um serviço que `App` ou `Config`
@@ -315,7 +315,7 @@ timers, observadores de streams e tarefas suspensas são descartados. O código 
 bloqueia enquanto espera, exatamente como código síncrono, então o loop é invisível até que um request
 opte por `Task::concurrently()` ou `Task::run()`. Só I/O não bloqueante se sobrepõe: os drivers
 PostgreSQL e MySQL suspendem a tarefa enquanto esperam o servidor, já o SQLite executa as tarefas uma
-após a outra. [Async](../enUS/modules/async.md) explica o loop, as tarefas e as suas falhas.
+após a outra. [Async](modules/async.md) explica o loop, as tarefas e as suas falhas.
 
 ## Testar o ciclo de vida
 
