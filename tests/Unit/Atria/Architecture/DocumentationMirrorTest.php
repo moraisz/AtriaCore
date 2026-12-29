@@ -11,7 +11,6 @@ namespace Tests\Unit\Atria\Architecture;
 const PENDING_TRANSLATIONS = [
 
 
-    'upgrading/',
 
 ];
 
