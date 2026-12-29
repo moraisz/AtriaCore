@@ -92,16 +92,19 @@ final class Session
 
     /**
      * Writes and releases the session, then clears $_SESSION so the next
-     * request of this worker cannot read it without starting its own session.
+     * request of this worker cannot read it without starting its own session, even
+     * when the session could not be saved.
      */
     public function close(): void
     {
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            session_write_close();
+        try {
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                session_write_close();
+            }
+        } finally {
+            $_SESSION = [];
+            self::$loadedReadOnly = false;
         }
-
-        $_SESSION = [];
-        self::$loadedReadOnly = false;
     }
 
     /**

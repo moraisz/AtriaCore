@@ -107,8 +107,12 @@ Register it in `config/container.php`:
   returned by `getTraceAsString()` can include call arguments, such as passwords and tokens:
   do not log it or send it to another service. The default handler omits the arguments.
 - If the handler throws or cannot be built, the default one answers the original exception,
-  and both exceptions are logged, even when the original is a 4xx. The worker continues with
-  the next request.
+  and both exceptions are logged, even when the original is a 4xx. If the default one fails too,
+  for example because it cannot store the message of a refused form in the session, the client
+  receives a generic 500 in JSON and that failure is also logged. The worker continues with the
+  next request.
+- A session that cannot be saved at the end of the request is only logged, because the response
+  was already sent.
 
 ## Sessions
 

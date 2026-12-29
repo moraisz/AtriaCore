@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Atria\System;
 
+use Atria\Http\ExceptionLog;
 use Atria\Http\HttpExceptionHandler;
 use Atria\Http\Request;
 use Atria\Http\Response;
@@ -100,21 +101,33 @@ final class App
             // send response
             $response->send();
         } catch (\Throwable $e) {
-            $this->handleException($e, $request)->send();
+            $this->answerException($e, $request);
         } finally {
-            // The session starts lazily (Atria\Http\Session); close it if this request used it.
-            new Session()->close();
-
+            $this->closeSession();
             $this->container->flushRequestScope();
             gc_collect_cycles();
         }
     }
 
     /**
-     * A failure of the application's handler must not lose the original exception
-     * nor stop the worker, so the default handler takes over.
+     * The session starts lazily (Atria\Http\Session); closes it if this request used it. The
+     * response was already sent, so a session that cannot be saved is only logged, and the
+     * rest of the cleanup still runs.
      */
-    private function handleException(\Throwable $exception, ?Request $request): Response
+    private function closeSession(): void
+    {
+        try {
+            new Session()->close();
+        } catch (\Throwable $failure) {
+            ExceptionLog::write($failure, 'The session could not be closed.');
+        }
+    }
+
+    /**
+     * Neither a failure of the registered handler nor one of the default may stop the worker
+     * or leave the client without a response.
+     */
+    private function answerException(\Throwable $exception, ?Request $request): void
     {
         $bufferLevel = ob_get_level();
 
@@ -129,16 +142,44 @@ final class App
                 ));
             }
 
-            return $handler->handle($exception, $request);
+            $handler->handle($exception, $request)->send();
         } catch (\Throwable $failure) {
-            // The unfinished output of the handler would be sent before the response
-            while (ob_get_level() > $bufferLevel) {
-                ob_end_clean();
-            }
+            $this->discardOutput($bufferLevel);
 
-            // Not from the container, which may be what failed
-            return new HttpExceptionHandler()->handleAfterFailure($failure, $exception, $request);
+            try {
+                // Not from the container, which may be what failed
+                new HttpExceptionHandler()->handleAfterFailure($failure, $exception, $request)->send();
+            } catch (\Throwable $defaultFailure) {
+                $this->discardOutput($bufferLevel);
+                ExceptionLog::write($defaultFailure, 'The default exception handler failed too.');
+                $this->answerGenericError();
+            }
         }
+    }
+
+    /**
+     * The unfinished output of a handler would be sent before the response.
+     */
+    private function discardOutput(int $bufferLevel): void
+    {
+        while (ob_get_level() > $bufferLevel) {
+            ob_end_clean();
+        }
+    }
+
+    /**
+     * Depends on nothing that can fail: Response::send() does when the headers were already sent.
+     */
+    private function answerGenericError(): void
+    {
+        if (!headers_sent()) {
+            // Those of the response that failed do not describe this one
+            header_remove();
+            http_response_code(500);
+            header('Content-Type: application/json');
+        }
+
+        echo '{"error":"Internal Server Error"}';
     }
 
     /**
