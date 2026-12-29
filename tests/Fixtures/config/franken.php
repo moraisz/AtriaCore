@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Fixtures\config;
 
-use Atria\Helpers\EnvHelper;
+use Atria\Helpers\Env;
 
 return [
-    'worker_mode' => EnvHelper::env('WORKER_MODE', true),
+    'worker_mode' => Env::bool('WORKER_MODE', true),
     'early_hints' => [
-        'enabled' => EnvHelper::env('EARLY_HINTS', false),
+        'enabled' => Env::bool('EARLY_HINTS', false),
         'assets' => [],
     ],
-    'max_requests' => EnvHelper::env('MAX_REQUESTS', 1000),
+    'max_requests' => Env::int('MAX_REQUESTS', 1000),
 ];
