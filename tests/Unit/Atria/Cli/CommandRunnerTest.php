@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Atria\System\Container;
 use Atria\Cli\Argument;
-use Atria\Cli\Command;
+use Atria\Cli\AbstractClasses\Command;
 use Atria\Cli\Commands\KeyGenerateCommand;
 use Atria\Cli\Commands\ListCommand;
 use Atria\Cli\Definition;

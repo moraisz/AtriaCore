@@ -15,7 +15,7 @@ use Atria\Http\Client\HttpClient;
 use Atria\Http\EarlyHints;
 use Atria\Http\Router;
 use Atria\Http\Session;
-use Atria\Cli\Command;
+use Atria\Cli\AbstractClasses\Command;
 use Atria\Cli\Commands\KeyGenerateCommand;
 use Atria\Cli\Commands\ListCommand;
 use Atria\Cli\Commands\MigrateFreshCommand;

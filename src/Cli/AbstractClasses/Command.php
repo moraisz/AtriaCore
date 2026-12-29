@@ -2,7 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Atria\Cli;
+namespace Atria\Cli\AbstractClasses;
+
+use Atria\Cli\Definition;
+use Atria\Cli\Input;
+use Atria\Cli\Output;
+use Atria\Cli\Prompt;
+use Atria\Cli\Signals;
 
 /**
  * Base class of `atria` commands.

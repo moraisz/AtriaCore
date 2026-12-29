@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Atria\Cli\Commands;
 
-use Atria\Cli\Command;
+use Atria\Cli\AbstractClasses\Command;
 use Atria\Cli\Input;
 use Atria\Cli\Output;
 

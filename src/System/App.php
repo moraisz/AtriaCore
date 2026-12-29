@@ -11,7 +11,7 @@ use Atria\System\Config;
 use Atria\Http\Router;
 use Atria\Http\Session;
 use Atria\System\Contracts\WorkerRuntime;
-use Atria\Cli\Command;
+use Atria\Cli\AbstractClasses\Command;
 use Atria\Cli\Output;
 use Atria\Cli\CommandRunner;
 

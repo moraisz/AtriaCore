@@ -473,6 +473,8 @@ docker compose exec app ./atria tls:trust
 Applications add commands by listing their classes in `config/commands.php`:
 
 ```php
+use Atria\Cli\AbstractClasses\Command;
+
 final class ReportCommand extends Command
 {
     public function __construct(private readonly Mailer $mailer) {}   // resolved by the container
