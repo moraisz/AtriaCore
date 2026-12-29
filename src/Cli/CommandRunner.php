@@ -14,6 +14,8 @@ use Throwable;
 /**
  * Runs `atria` commands: finds the command, parses its input, handles the
  * global options and turns failures into readable messages and exit codes.
+ *
+ * @internal Created by Config and run by App::handleCommand().
  */
 final class CommandRunner
 {

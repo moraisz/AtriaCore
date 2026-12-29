@@ -24,6 +24,9 @@ final class Future
     /** @var list<Suspension> */
     private array $waiters = [];
 
+    /**
+     * @internal Created by EventLoop::async().
+     */
     public function __construct(private readonly EventLoop $loop) {}
 
     public function isComplete(): bool

@@ -11,6 +11,8 @@ use Closure;
 
 /**
  * Shared output of the migrate:* commands.
+ *
+ * @internal Extended by the migrate:* commands.
  */
 abstract class MigrateCommand extends Command
 {

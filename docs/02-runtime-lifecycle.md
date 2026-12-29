@@ -276,7 +276,7 @@ Upgrading to 2.0:
 - `early_hints` is no longer a boolean: use the array above. The old format stops the boot.
 - `Request::startEarlyHints()` and the `earlyHints` parameter of
   `Request::createFromGlobals()` were removed, along with their fixed asset paths.
-- Custom `WorkerRuntime` implementations must add `sendEarlyHints()`.
+- `WorkerRuntime` has a new method, `sendEarlyHints()`, and is now internal to the Core.
 
 ## Threads and Concurrency
 

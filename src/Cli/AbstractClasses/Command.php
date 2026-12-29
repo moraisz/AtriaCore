@@ -51,7 +51,7 @@ abstract class Command
     /**
      * @internal Called by CommandRunner before handle().
      */
-    public function bind(Prompt $prompt, Signals $signals): void
+    final public function bind(Prompt $prompt, Signals $signals): void
     {
         $this->prompt = $prompt;
         $this->signals = $signals;

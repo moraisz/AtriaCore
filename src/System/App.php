@@ -17,13 +17,16 @@ use Atria\Cli\AbstractClasses\Command;
 use Atria\Cli\Output;
 use Atria\Cli\CommandRunner;
 
-class App
+final class App
 {
     private Config $config;
     private Router $router;
     private Container $container;
     private readonly WorkerRuntime $workerRuntime;
 
+    /**
+     * @param WorkerRuntime|null $workerRuntime Internal: replaced only by the Core's own tests.
+     */
     public function __construct(private readonly string $configPath, ?WorkerRuntime $workerRuntime = null)
     {
         $this->workerRuntime = $workerRuntime ?? new FrankenPhpWorkerRuntime();

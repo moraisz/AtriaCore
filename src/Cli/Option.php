@@ -20,6 +20,8 @@ final readonly class Option
 
     /**
      * How the option is written in help texts, e.g. `-s, --steps=STEPS`.
+     *
+     * @internal Called by CommandRunner.
      */
     public function signature(): string
     {

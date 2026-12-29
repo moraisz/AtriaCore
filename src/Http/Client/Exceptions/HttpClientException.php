@@ -11,4 +11,4 @@ use RuntimeException;
  * The code is the curl error number (CURLE_*). HTTP error statuses are not
  * exceptions; check HttpResponse::ok() instead.
  */
-class HttpClientException extends RuntimeException {}
+final class HttpClientException extends RuntimeException {}

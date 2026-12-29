@@ -14,7 +14,7 @@ use Closure;
 final class Prompt
 {
     /** @var Closure(string): (string|false) */
-    private Closure $reader;
+    private readonly Closure $reader;
 
     /**
      * @param (Closure(string): (string|false))|null $reader Reads one answer for a prompt; injectable for tests.

@@ -14,6 +14,8 @@ use Throwable;
  * Inside a Task::run() Fiber, suspend() suspends the Fiber until resume() or
  * throw() schedules it back. Anywhere else it runs the event loop until the
  * value arrives, which makes the caller block like synchronous code.
+ *
+ * @internal Created by EventLoop::getSuspension() for Future, HttpClient and the database drivers.
  */
 final class Suspension
 {

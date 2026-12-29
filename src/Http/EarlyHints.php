@@ -9,6 +9,8 @@ use InvalidArgumentException;
 
 /**
  * Sends the assets of a page in a 103 response, before the page is ready.
+ *
+ * @internal Created by Config and used by Router.
  */
 final class EarlyHints
 {

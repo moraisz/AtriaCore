@@ -6,6 +6,9 @@ namespace Atria\System;
 
 use Atria\System\Contracts\WorkerRuntime;
 
+/**
+ * @internal The WorkerRuntime that App uses by default.
+ */
 final class FrankenPhpWorkerRuntime implements WorkerRuntime
 {
     public function handle(callable $handler): bool

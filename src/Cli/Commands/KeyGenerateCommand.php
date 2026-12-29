@@ -8,6 +8,9 @@ use Atria\Cli\AbstractClasses\Command;
 use Atria\Cli\Input;
 use Atria\Cli\Output;
 
+/**
+ * @internal Registered by Config; run it through `atria`.
+ */
 final class KeyGenerateCommand extends Command
 {
     public static function name(): string

@@ -48,6 +48,7 @@ final readonly class Definition
     /**
      * The same definition with more options (e.g. the global ones).
      *
+     * @internal Called by CommandRunner.
      * @param list<Option> $options
      */
     public function withOptions(array $options): self
@@ -55,6 +56,9 @@ final readonly class Definition
         return new self(array_values($this->arguments), [...array_values($this->options), ...$options]);
     }
 
+    /**
+     * @internal Called by Input::parse().
+     */
     public function optionByShortcut(string $shortcut): ?Option
     {
         foreach ($this->options as $option) {
@@ -68,6 +72,8 @@ final readonly class Definition
 
     /**
      * Usage line, e.g. `migrate:rollback [options]` or `make:thing <name> [<path>]`.
+     *
+     * @internal Called by CommandRunner.
      */
     public function usage(string $command): string
     {

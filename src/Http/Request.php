@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Atria\Http;
 
-class Request
+final class Request
 {
     /** @var array<string, string> */
     private array $params = [];
@@ -82,7 +82,9 @@ class Request
 
         return $request;
     }
+
     /**
+     * @internal Called by Router with the parameters of the matched route.
      * @param array<string, string> $params
      */
     public function setParams(array $params): void
@@ -251,6 +253,7 @@ class Request
     /**
      * Whether these server variables, as in $_SERVER, describe an HTTPS request.
      *
+     * @internal Used by isSecure() and Session.
      * @param array<mixed> $server
      */
     public static function isSecureConnection(array $server): bool

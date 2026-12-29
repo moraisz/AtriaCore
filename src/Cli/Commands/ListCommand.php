@@ -9,6 +9,9 @@ use Atria\Cli\Input;
 use Atria\Cli\Output;
 use Atria\Cli\CommandRunner;
 
+/**
+ * @internal Registered by Config; run it through `atria`.
+ */
 final class ListCommand extends Command
 {
     public function __construct(private readonly CommandRunner $terminal) {}

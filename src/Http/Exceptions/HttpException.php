@@ -9,7 +9,7 @@ class HttpException extends \InvalidArgumentException
     /**
      * @param array<string, string> $headers Headers of the response with this status.
      */
-    public function __construct(string $message, private int $statusCode, private array $headers = [])
+    public function __construct(string $message, private readonly int $statusCode, private readonly array $headers = [])
     {
         parent::__construct($message);
     }

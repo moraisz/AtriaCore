@@ -45,6 +45,7 @@ final class Output
     }
 
     /**
+     * @internal Used by the constructor.
      * @param resource $stream
      */
     public static function supportsColor($stream): bool
@@ -58,6 +59,9 @@ final class Output
         return stream_isatty($stream);
     }
 
+    /**
+     * @internal Called by CommandRunner for --ansi and --no-ansi.
+     */
     public function setDecorated(bool $decorated): void
     {
         $this->decorated = $decorated;
@@ -68,6 +72,9 @@ final class Output
         return $this->decorated;
     }
 
+    /**
+     * @internal Called by CommandRunner for --verbose.
+     */
     public function setVerbose(bool $verbose): void
     {
         $this->verbose = $verbose;
