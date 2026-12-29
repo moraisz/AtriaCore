@@ -50,7 +50,7 @@ destes nomes para outra finalidade:
 
 - `getHeaders()` em uma classe que estende `HttpException` ou `AuthenticationException`.
 - `checkUp()` e `checkDown()` em uma migration. Eles rodam
-  [antes das migrations](../../enUS/modules/database.md#database-and-migrations).
+  [antes das migrations](../modules/database.md#banco-de-dados-e-migrations).
 
 ## 4. Atualize a auth, o CSRF e o Mercure
 
@@ -71,7 +71,7 @@ Os outros formatos e os métodos removidos estão em
 
 ## 6. Atualize o código que usa o banco de dados, os erros e a sessão
 
-- **Banco de dados.** Siga [a lista do módulo](../../enUS/modules/database.md#upgrading-to-20):
+- **Banco de dados.** Siga [a lista do módulo](../modules/database.md#migração-para-a-20):
   resultados, exceções, conexões e a entrada `options`. Três mudanças não causam nenhum erro:
   - A entrada `options` de uma conexão é ignorada.
   - No PostgreSQL, uma coluna `bytea` era um stream e agora é uma string como `\x4142`. Leia-a
@@ -107,7 +107,7 @@ Troque os nomes nos scripts de deploy, nas imagens, no CI e nas tarefas agendada
   então uma imagem precisa ter os dois.
 - As mensagens dos comandos mudaram. Um script deve verificar o código de saída, não o texto.
 
-Os comandos e as opções novos estão em [CLI](../../enUS/modules/cli.md).
+Os comandos e as opções novos estão em [CLI](../modules/cli.md).
 
 ## 8. Prepare o servidor
 

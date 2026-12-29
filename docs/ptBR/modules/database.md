@@ -142,7 +142,7 @@ Dimensione o banco de dados para o pior caso: `worker threads x pool_size` conex
 - `PdoConnection` foi removida, e as aplicações não podem mais estender as conexões, os query
   builders e as gramáticas de schema do Core. Uma conexão própria implementa
   `DatabaseConnection`, e um query builder próprio implementa `QueryBuilder`
-  ([todas as classes fechadas](../../enUS/upgrading/2.0-classes.md#2-stop-extending-closed-classes)).
+  ([todas as classes fechadas](../upgrading/2.0-classes.md#2-deixe-de-estender-classes-fechadas)).
 - `Migrator::run()` e `rollback()` retornam as migrations que processaram em vez de imprimi-las.
 - A sessão do PHP só começa quando é usada: o código que lê `$_SESSION` diretamente precisa passar por
   `Atria\Http\Session` ([Sessões](../02-runtime-lifecycle.md#sessões)).

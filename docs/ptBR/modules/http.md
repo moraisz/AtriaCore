@@ -28,7 +28,7 @@ quando estão errados:
 
 Os headers de segurança das páginas, como `Content-Security-Policy`, também vêm do servidor.
 Há um Caddyfile que faz tudo isso em
-[Migração para a 2.0: segurança](../../enUS/upgrading/2.0-security.md#7-prepare-the-server).
+[Migração para a 2.0: segurança](../upgrading/2.0-security.md#7-prepare-o-servidor).
 
 ## Cliente HTTP
 

@@ -105,4 +105,4 @@ quando outra tabela com o nome de `logins`, de `login_attempts` ou da `refresh_t
 é delas. Uma aplicação adiciona colunas a `users` com as suas próprias migrations. Execute as migrations antes
 do primeiro login: sem `login_attempts`, toda verificação de senha é um 500.
 
-Para vir da 1.x, siga [Migração para a 2.0: segurança](../../enUS/upgrading/2.0-security.md).
+Para vir da 1.x, siga [Migração para a 2.0: segurança](../upgrading/2.0-security.md).
