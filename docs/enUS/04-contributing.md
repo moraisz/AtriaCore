@@ -21,8 +21,8 @@ repository. Composer links the directory, so later changes here are visible ther
 1. Define the reusable API and its configuration or compatibility impact.
 2. Add or update focused tests in `tests/` before changing runtime behavior.
 3. Implement the smallest change in `src/` that satisfies the contract.
-4. Update this documentation when architecture, lifecycle, configuration, or public API
-   behavior changes.
+4. Update this documentation, in [both languages](#documentation), when architecture,
+   lifecycle, configuration, or public API behavior changes.
 5. Add or update the smallest real usage example in the sibling Atria application.
 6. Run the quality checks in both repositories.
 
@@ -110,6 +110,44 @@ Every reusable feature should include:
 
 Keep pull requests focused. Separate unrelated refactors from behavior changes so that
 reviewers can verify the contract and its integration usage clearly.
+
+## Documentation
+
+`docs/enUS/` and `docs/ptBR/` are mirrors: the same files with the same sequence of
+sections. English is the source and prevails when they differ. A change in one language
+requires the same change in the other, in the same pull request. Code blocks are identical
+in both, with comments in English. The README exists only in English.
+
+### Docblocks
+
+Every class, interface, trait and enum in `src/`, and every public or protected method, has
+a docblock in English. It says what the element does and what the signature does not show:
+effects, errors, units, when to use it.
+
+- These need none: a method that implements a contract or overrides the parent's (the
+  description stays in the original), a constructor with an empty body, and anonymous classes.
+- A private method has one only when it is not obvious.
+- Write `@param` and `@return` only to give PHPStan a type (`array<string, mixed>`,
+  `class-string<T>`) or to explain something. Leave out those that repeat the signature.
+- `@internal` has one line that says who uses the element. That line does not replace the
+  description, which comes before any tag.
+
+### Architecture Tests
+
+Three tests in `tests/Unit/Atria/Architecture/` check these rules in CI:
+
+| Test | What it requires |
+| --- | --- |
+| `DocumentationMirrorTest` | Both languages have the same files and, in each pair, the same sequence of heading levels |
+| `DocumentationLinksTest` | Every relative link in `docs/` and in the README points to an existing file inside the repository, and every anchor to an existing heading |
+| `DocblocksTest` | Every element that needs a docblock has a description before the first tag |
+
+They do not compare the text of the two languages, nor judge what a description says: check
+both in review. Run them while you write:
+
+```bash
+./vendor/bin/pest tests/Unit/Atria/Architecture
+```
 
 ## Releases
 

@@ -22,8 +22,8 @@ aparecem lá na hora.
 1. Defina a API reutilizável e o seu impacto na configuração ou na compatibilidade.
 2. Adicione ou atualize testes focados em `tests/` antes de mudar o comportamento do runtime.
 3. Implemente em `src/` a menor mudança que satisfaça o contrato.
-4. Atualize esta documentação quando a arquitetura, o ciclo de vida, a configuração ou o
-   comportamento da API pública mudar.
+4. Atualize esta documentação, nos [dois idiomas](#documentação), quando a arquitetura, o
+   ciclo de vida, a configuração ou o comportamento da API pública mudar.
 5. Adicione ou atualize o menor exemplo de uso real na aplicação vizinha Atria.
 6. Rode as verificações de qualidade nos dois repositórios.
 
@@ -111,6 +111,44 @@ Toda funcionalidade reutilizável deve incluir:
 
 Mantenha os pull requests focados. Separe refatorações sem relação das mudanças de comportamento, para
 que quem revisa consiga verificar com clareza o contrato e o seu uso na integração.
+
+## Documentação
+
+`docs/enUS/` e `docs/ptBR/` são espelhos: os mesmos arquivos com a mesma sequência de
+seções. O inglês é a fonte e prevalece quando os dois divergem. Uma mudança em um idioma
+exige a mesma mudança no outro, no mesmo pull request. Os blocos de código são idênticos
+nos dois, com comentários em inglês. O README existe só em inglês.
+
+### Docblocks
+
+Toda classe, interface, trait e enum de `src/`, e todo método público ou protegido, tem
+um docblock em inglês. Ele diz o que o elemento faz e o que a assinatura não mostra:
+efeitos, erros, unidades, quando usar.
+
+- Não precisam de um: método que implementa um contrato ou sobrescreve o da classe pai (a
+  descrição fica no original), construtor de corpo vazio e classes anônimas.
+- Um método privado só tem docblock quando não é óbvio.
+- Escreva `@param` e `@return` só para dar um tipo ao PHPStan (`array<string, mixed>`,
+  `class-string<T>`) ou para explicar algo. Omita os que repetem a assinatura.
+- `@internal` tem uma linha que diz quem usa o elemento. Essa linha não substitui a
+  descrição, que vem antes de qualquer tag.
+
+### Testes de arquitetura
+
+Três testes em `tests/Unit/Atria/Architecture/` verificam essas regras no CI:
+
+| Teste | O que exige |
+| --- | --- |
+| `DocumentationMirrorTest` | Os dois idiomas têm os mesmos arquivos e, em cada par, a mesma sequência de níveis de título |
+| `DocumentationLinksTest` | Todo link relativo de `docs/` e do README aponta para um arquivo existente dentro do repositório, e toda âncora para um título existente |
+| `DocblocksTest` | Todo elemento que precisa de docblock tem uma descrição antes da primeira tag |
+
+Eles não comparam o texto dos dois idiomas nem julgam o que uma descrição diz: verifique
+os dois na revisão. Rode-os enquanto escreve:
+
+```bash
+./vendor/bin/pest tests/Unit/Atria/Architecture
+```
 
 ## Releases
 
