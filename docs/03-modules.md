@@ -154,6 +154,14 @@ Size the database for the worst case: `worker threads x pool_size` connections.
   through `pg_send_query_params` with unnamed statements, which also works behind
   PgBouncer in transaction mode. `?` is rewritten to `$1..$n` outside literals,
   identifiers and comments; `??` is a literal `?`, e.g. for the jsonb `?` operator.
+  The only exception is the query that identifies the login of each request: the server
+  keeps it prepared on each connection, because planning it costs several times more than
+  running it. Behind PgBouncer in transaction mode, this uses its support for prepared
+  statements (`max_prepared_statements`). Where the server does not find the prepared query
+  (without that support, or after `DISCARD ALL`) or a migration changed its columns, the
+  request repeats it the common way and the connection stops preparing it until it is
+  opened again. There is nothing to configure; the PostgreSQL log shows an error the first
+  time on each connection.
 - MySQL (`ext-mysqli`) uses native prepared statements outside `Async::run()` tasks. Inside a
   task, mysqli only supports plain-text asynchronous queries, so values are escaped into
   the SQL with `real_escape_string()` on the connection charset, and a 1 ms timer polls

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Atria\Modules\Auth;
 
 use Closure;
+use Atria\Database\AbstractClasses\SqlQueryBuilder;
 use Atria\Database\Contracts\QueryBuilder;
 use Atria\Database\Exceptions\QueryException;
 use Atria\Http\Exceptions\HttpException;
@@ -174,7 +175,14 @@ final class AuthManager
         }
 
         $now = $this->now();
-        $row = $this->queryBuilder()
+        $query = $this->queryBuilder();
+
+        if ($query instanceof SqlQueryBuilder) {
+            // Planning this join costs PostgreSQL several times more than running it
+            $query->prepared();
+        }
+
+        $row = $query
             ->select(['logins.id AS login_id', 'logins.last_used_at', 'users.id', 'users.name', 'users.email'])
             ->from('logins')
             ->join('users', 'users.id', '=', 'logins.user_id')

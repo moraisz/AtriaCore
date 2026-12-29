@@ -11,6 +11,7 @@ use Atria\Database\Contracts\DatabaseConnection;
 use Atria\Database\Exceptions\QueryException;
 use Atria\Database\Result;
 use Atria\System\Contracts\Resettable;
+use Closure;
 use Fiber;
 use LogicException;
 use RuntimeException;
@@ -189,16 +190,28 @@ abstract class PooledConnection implements DatabaseConnection, Resettable
     public function execute(string $query, array $bindings = []): Result
     {
         $sql = $this->prepareSql($query);
+
+        return $this->withLink(static fn(ConnectionLink $link): Result => $link->query($sql, $bindings));
+    }
+
+    /**
+     * Runs the statement on the link of the caller's transaction or on one from the pool,
+     * where a statement that finds the connection lost runs again on a new link.
+     *
+     * @param Closure(ConnectionLink): Result $statement
+     */
+    protected function withLink(Closure $statement): Result
+    {
         $pinned = $this->transactionLink();
 
         if ($pinned !== null) {
-            return $pinned->query($sql, $bindings);
+            return $statement($pinned);
         }
 
         $link = $this->acquire();
 
         try {
-            $result = $link->query($sql, $bindings);
+            $result = $statement($link);
         } catch (QueryException $e) {
             if (!$this->causedByLostConnection($e, $link)) {
                 $this->release($link);
@@ -209,7 +222,7 @@ abstract class PooledConnection implements DatabaseConnection, Resettable
             $link = $this->acquire();
 
             try {
-                $result = $link->query($sql, $bindings);
+                $result = $statement($link);
             } catch (\Throwable $retryError) {
                 $this->discardOrRelease($link);
                 throw $retryError;

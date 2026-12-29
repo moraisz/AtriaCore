@@ -24,6 +24,18 @@ final class PgSqlLink implements ConnectionLink
     private const FLOAT_TYPES = [700 => true, 701 => true];
     private const BOOL_TYPE = 16;
 
+    /**
+     * Errors of a prepared query the server does not have (DISCARD ALL, a pooler), already
+     * has under that name (a pooler), or cannot run since a migration changed a column.
+     */
+    private const LOST_PREPARED_QUERY = ['26000', '42P05', '0A000'];
+
+    /** @var array<string, string> Names of the queries prepared on this connection, by their SQL. */
+    private array $prepared = [];
+
+    /** Until the first lost query: whoever took it, such as a pooler, would take the next too. */
+    private bool $prepares = true;
+
     private function __construct(
         private Connection $connection,
         private EventLoop $loop,
@@ -59,6 +71,65 @@ final class PgSqlLink implements ConnectionLink
             throw $this->connectionError();
         }
 
+        return $this->receive();
+    }
+
+    /**
+     * Same as query(), but the server plans the SQL only once for this connection. When
+     * it loses the prepared query, this one and the next run without preparing.
+     *
+     * @param array<int, mixed> $bindings
+     */
+    public function queryPrepared(string $sql, array $bindings): Result
+    {
+        // Inside a transaction, a lost query would abort the caller's work
+        if (!$this->prepares || !$this->isIdle()) {
+            return $this->query($sql, $bindings);
+        }
+
+        try {
+            return $this->prepareAndExecute($sql, $bindings);
+        } catch (QueryException $e) {
+            if (!in_array($e->sqlState(), self::LOST_PREPARED_QUERY, true)) {
+                throw $e;
+            }
+
+            $this->prepares = false;
+
+            return $this->query($sql, $bindings);
+        }
+    }
+
+    /**
+     * @param array<int, mixed> $bindings
+     */
+    private function prepareAndExecute(string $sql, array $bindings): Result
+    {
+        $params = array_map(self::toParameter(...), array_values($bindings));
+
+        if (!isset($this->prepared[$sql])) {
+            $name = 'atria_' . hash('xxh128', $sql);
+
+            if (!@pg_send_prepare($this->connection, $name, $sql)) {
+                throw $this->connectionError();
+            }
+
+            $this->receive();
+            $this->prepared[$sql] = $name;
+        }
+
+        if (!@pg_send_execute($this->connection, $this->prepared[$sql], $params)) {
+            throw $this->connectionError();
+        }
+
+        return $this->receive();
+    }
+
+    /**
+     * Waits for the answer to what was sent.
+     */
+    private function receive(): Result
+    {
         $this->flush();
 
         while (pg_connection_busy($this->connection)) {
