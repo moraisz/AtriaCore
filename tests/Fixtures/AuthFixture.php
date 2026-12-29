@@ -12,9 +12,10 @@ use Atria\Http\Request;
 use Atria\Http\Response;
 use Atria\Modules\Auth\AuthConfig;
 use Atria\Modules\Auth\AuthManager;
+use Atria\Modules\Auth\Contracts\PasswordHasher;
 use Atria\Modules\Auth\Exceptions\InvalidCredentialsException;
 use Atria\Modules\Auth\Exceptions\TooManyAttemptsException;
-use Atria\Modules\Auth\PasswordHasher;
+use Atria\Modules\Auth\NativePasswordHasher;
 
 /**
  * An AuthManager on a real database, with a clock the test can move. Uses a new
@@ -30,7 +31,7 @@ final class AuthFixture
 
     /** @param (Closure(): QueryBuilder)|null $queryBuilder */
     public function __construct(
-        PasswordHasher $passwordHasher = new PasswordHasher(),
+        PasswordHasher $passwordHasher = new NativePasswordHasher(),
         ?Closure $queryBuilder = null,
         AuthConfig $config = new AuthConfig(),
     ) {

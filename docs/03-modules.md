@@ -226,8 +226,9 @@ already run are not affected.
 ## Authentication
 
 The Auth module is active only when the application has a `config/auth.php`. Core then
-registers `AuthConfig` and `AuthManager` as services and adds the Auth migrations. Every
-option has a default, so the file can return an empty array; there is no secret:
+registers `AuthConfig`, `AuthManager` and `PasswordHasher` as services and adds the Auth
+migrations. Every option has a default, so the file can return an empty array; there is no
+secret:
 
 ```php
 return [
@@ -324,6 +325,26 @@ the wait rounded up.
 A wrong password costs the same work for an unknown email and for an account with a bcrypt hash of
 the current cost or a lower one, so the response time does not tell whether the account exists.
 The first entry updates a hash of a lower cost.
+
+Passwords are hashed by the `Atria\Modules\Auth\Contracts\PasswordHasher` service, which is
+`NativePasswordHasher` (`password_hash()` with `PASSWORD_DEFAULT`) unless the application
+registers its own in `config/container.php`:
+
+```php
+'singletons' => [
+    PasswordHasher::class => Argon2PasswordHasher::class,
+],
+```
+
+| `PasswordHasher` method | What it must do |
+| --- | --- |
+| `hash($password)` | Return the hash to store, with at most 255 characters. |
+| `verify($password, $hash)` | Tell whether the password matches. A refusal must take the same time with every hash it accepts and with `unknownUserHash()`, or the response time tells whether an email has an account. |
+| `needsRehash($hash)` | Tell whether the next entry must replace the hash. |
+| `unknownUserHash()` | Return a hash that no known password matches, checked when the email has no account. It must be ready, not created on demand. |
+
+Accounts that already exist keep their hashes, so the new hasher must also accept those of the
+previous one, refuse them in the same time, and answer `true` for them in `needsRehash()`.
 
 The tables are always `users`, `logins` and `login_attempts`. The migrations use a `users` table that
 already exists if it has `id`, `name`, `email` and `password_hash`, and never delete it: a rollback

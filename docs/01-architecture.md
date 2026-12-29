@@ -78,6 +78,8 @@ Applications extend Core through configuration and public contracts:
   to add a command to `atria`.
 - Depend on database interfaces such as `DatabaseConnection` and `QueryBuilder` rather
   than a concrete driver when the abstraction is sufficient.
+- Implement `Atria\Modules\Auth\Contracts\PasswordHasher` and register it in
+  `config/container.php` to change how passwords are hashed.
 - Implement `Atria\System\Contracts\Resettable` for long-lived services that retain
   request-specific state.
 

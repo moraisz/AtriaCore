@@ -15,7 +15,7 @@ use Atria\Http\Response;
 use Atria\Modules\Auth\AuthConfig;
 use Atria\Modules\Auth\Exceptions\InvalidCredentialsException;
 use Atria\Modules\Auth\Exceptions\TooManyAttemptsException;
-use Atria\Modules\Auth\PasswordHasher;
+use Atria\Modules\Auth\Contracts\PasswordHasher;
 
 /*
  * Concurrent queries on the pooled drivers. Runs with the same

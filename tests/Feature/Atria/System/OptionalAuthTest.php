@@ -3,12 +3,18 @@
 declare(strict_types=1);
 
 use Atria\Cli\Output;
+use Atria\Database\Contracts\QueryBuilder;
+use Atria\Database\Migrator;
+use Atria\Http\Response;
 use Atria\Http\Router;
 use Atria\Modules\Auth\AuthConfig;
 use Atria\Modules\Auth\AuthManager;
+use Atria\Modules\Auth\Contracts\PasswordHasher;
 use Atria\Modules\Auth\Exceptions\AuthNotConfiguredException;
+use Atria\Modules\Auth\Exceptions\InvalidCredentialsException;
 use Atria\Modules\Auth\Middlewares\AuthMiddleware;
 use Atria\Modules\Auth\Middlewares\GuestMiddleware;
+use Atria\Modules\Auth\NativePasswordHasher;
 use Atria\System\App;
 use Atria\System\Config;
 use Atria\System\Container;
@@ -88,6 +94,48 @@ test('config/auth.php turns auth on, with no secret and no required option', fun
         ->and($container->make(AuthMiddleware::class))->toBeInstanceOf(AuthMiddleware::class)
         ->and($container->make(GuestMiddleware::class))->toBeInstanceOf(GuestMiddleware::class);
 })->with(['http', 'cli']);
+
+test('passwords use the native hasher when the application registers none', function (string $entryPoint) {
+    ($this->writeAuthConfig)('[]');
+
+    $container = optionalAuthContainer($this->configPath, $entryPoint);
+
+    expect($container->make(PasswordHasher::class))->toBeInstanceOf(NativePasswordHasher::class);
+})->with(['http', 'cli']);
+
+test('registering, entering and changing the password use the hasher the application registers', function () {
+    ($this->writeAuthConfig)('[]');
+    file_put_contents(
+        $this->configPath . '/container.php',
+        '<?php return ' . var_export([
+            'singletons' => [PasswordHasher::class => ApplicationHasher::class],
+            'bindings' => [],
+        ], true) . ';',
+    );
+    $container = optionalAuthContainer($this->configPath, 'cli');
+    $container->make(Migrator::class)->run();
+    $auth = $container->make(AuthManager::class);
+    $hasher = $container->make(PasswordHasher::class);
+    $storedHash = static fn(): string => $container->make(QueryBuilder::class)
+        ->select(['password_hash'])->from('users')->first()['password_hash'];
+
+    $auth->register('Ana', 'ana@example.com', 'the old password');
+    $oldHash = $storedHash();
+    expect($oldHash)->toBe('app:' . hash('sha256', 'the old password'));
+
+    $response = new Response();
+    $auth->attempt(AuthFixture::request(), $response, 'ana@example.com', 'the old password');
+    expect($hasher->checked)->toBe([$oldHash]);
+
+    $request = AuthFixture::request(['login_token' => AuthFixture::token($response)]);
+    $auth->changePassword($request, 'the old password', 'the new password');
+    expect($hasher->checked)->toBe([$oldHash, $oldHash])
+        ->and($storedHash())->toBe('app:' . hash('sha256', 'the new password'));
+
+    expect(fn() => $auth->attempt(AuthFixture::request(), new Response(), 'bob@example.com', 'the new password'))
+        ->toThrow(InvalidCredentialsException::class)
+        ->and($hasher->checked)->toBe([$oldHash, $oldHash, 'app:unknown user']);
+});
 
 test('the auth migrations exist only with config/auth.php', function () {
     $status = fn(): string => optionalAuthCommand($this->configPath, 'migrate:status')[1];
