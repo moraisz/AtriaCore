@@ -24,21 +24,16 @@ final class MarkdownDocument
      */
     public static function allIn(string $repository): array
     {
-        $files = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator("{$repository}/docs", \FilesystemIterator::SKIP_DOTS),
-        );
         $paths = ['README.md'];
 
-        foreach ($files as $file) {
-            if ($file->getExtension() === 'md') {
-                $paths[] = substr($file->getPathname(), strlen($repository) + 1);
-            }
+        foreach (FilesIn::directory("{$repository}/docs", 'md') as $file) {
+            $paths[] = substr($file, strlen($repository) + 1);
         }
 
         sort($paths);
 
         return array_combine($paths, array_map(
-            static fn(string $path): self => new self((string) file_get_contents("{$repository}/{$path}")),
+            static fn(string $path): self => self::read("{$repository}/{$path}"),
             $paths,
         ));
     }
@@ -106,7 +101,8 @@ final class MarkdownDocument
     {
         $text = (string) preg_replace('/(?<!`)(`+)(?!`)(?:(?!\n\s*\n).)+?(?<!`)\1(?!`)/s', '', $this->text);
         preg_match_all(
-            '/]\(\s*<?(?<inline>[^)\s>]+)|^ {0,3}\[[^]]+]:\s*<?(?<reference>[^\s>]+)|\b(?:src|href)="(?<html>[^"]+)"/m',
+            '/]\(\s*<?(?<inline>[^)\s>]+)|^ {0,3}\[[^]]+]:\s*<?(?<reference>[^\s>]+)'
+            . '|\b(?:src|href)=(?<quote>["\'])(?<html>(?:(?!\k<quote>).)+)\k<quote>/im',
             $text,
             $matches,
             PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL,
@@ -138,11 +134,18 @@ final class MarkdownDocument
             return 'no such file';
         }
 
-        if ($anchor !== '' && isset($documents[$target]) && !in_array($anchor, $documents[$target]->anchors(), true)) {
-            return 'no such heading';
+        if ($anchor === '' || pathinfo($target, PATHINFO_EXTENSION) !== 'md') {
+            return null;
         }
 
-        return null;
+        $document = $documents[$target] ?? self::read("{$repository}/{$target}");
+
+        return in_array($anchor, $document->anchors(), true) ? null : 'no such heading';
+    }
+
+    private static function read(string $file): self
+    {
+        return new self((string) file_get_contents($file));
     }
 
     /**

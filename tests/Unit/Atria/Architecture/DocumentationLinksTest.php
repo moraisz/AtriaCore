@@ -15,6 +15,9 @@ test('broken links and anchors are found', function () {
     expect(MarkdownDocument::brokenLinksIn(__DIR__ . '/../../../Fixtures/documentation'))->toBe([
         'README.md: ../architecture/Nested/Deeper (outside the repository)',
         'README.md: docs/missing.png (no such file)',
+        'README.md: CHANGELOG.md#missing (no such heading)',
+        'README.md: docs/missing-single.md (no such file)',
+        'README.md: docs/missing-case.png (no such file)',
         'docs/guides/guide.md: missing.md (no such file)',
         'docs/guides/guide.md: ../other.md#missing (no such heading)',
         'docs/guides/guide.md: #not-a-heading (no such heading)',

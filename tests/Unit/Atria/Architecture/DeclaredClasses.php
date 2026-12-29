@@ -16,14 +16,9 @@ final class DeclaredClasses
     public static function in(string $directory): array
     {
         $directory = realpath($directory) ?: throw new \InvalidArgumentException("{$directory} does not exist.");
-        $files = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS),
-        );
 
-        foreach ($files as $file) {
-            if ($file->getExtension() === 'php') {
-                require_once $file->getPathname();
-            }
+        foreach (FilesIn::directory($directory, 'php') as $file) {
+            require_once $file;
         }
 
         return array_values(array_filter(
