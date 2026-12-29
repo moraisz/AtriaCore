@@ -7,6 +7,9 @@ namespace Atria\Database\Schema\Grammars;
 use Atria\Database\Schema\ColumnDefinition;
 
 /**
+ * MySQL and MariaDB dialect. Tables use InnoDB and utf8mb4, and declare their indexes inside
+ * CREATE TABLE.
+ *
  * @internal Created by Config for the driver of config/database.php.
  */
 final class MySqlSchemaGrammar extends SchemaGrammar

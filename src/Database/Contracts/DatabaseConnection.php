@@ -6,22 +6,58 @@ namespace Atria\Database\Contracts;
 
 use Atria\Database\Result;
 
+/**
+ * The connection to the database of the application, for SQL written by hand. QueryBuilder
+ * and Schema run on it.
+ *
+ * The container keeps one instance per worker, and it connects when first used.
+ */
 interface DatabaseConnection
 {
+    /**
+     * Connects now instead of on the first query. Does nothing when already connected.
+     *
+     * @throws \Atria\Database\Exceptions\QueryException When the configuration is incomplete or the connection fails.
+     */
     public function connect(): void;
 
+    /**
+     * Closes the connection and loses an open transaction without committing it. The next query
+     * connects again.
+     */
     public function disconnect(): void;
 
+    /**
+     * Returns the driver's own connection, or null when there is none to give. The type depends on
+     * the driver, so code that uses it works with only one of them.
+     */
     public function getConnection(): mixed;
 
+    /**
+     * Opens a transaction. Prefer QueryBuilder::transaction(), which commits and rolls back by itself.
+     *
+     * @throws \Atria\Database\Exceptions\QueryException When a transaction is already open; they do not nest.
+     */
     public function beginTransaction(): void;
 
+    /** Whether a connection is open. Does not ask the server whether it still answers. */
     public function isConnected(): bool;
 
+    /**
+     * Commits the open transaction.
+     *
+     * @throws \Atria\Database\Exceptions\QueryException When no transaction is open or the commit fails.
+     */
     public function commit(): void;
 
+    /**
+     * Discards what the open transaction changed.
+     *
+     * @throws \Atria\Database\Exceptions\QueryException When no transaction is open or the rollback fails.
+     */
     public function rollback(): void;
 
+    /** Whether a transaction opened by beginTransaction() is still open. */
     public function inTransaction(): bool;
 
     /**
@@ -30,7 +66,12 @@ interface DatabaseConnection
     public function lastInsertId(): ?string;
 
     /**
-     * @param array<int,mixed> $bindings
+     * Runs one SQL statement, connecting first when needed.
+     *
+     * @param array<int,mixed> $bindings Values for the `?` placeholders, in order.
+     * @throws \Atria\Database\Exceptions\QueryException When the statement or the connection fails.
+     * @throws \InvalidArgumentException When a binding is not null, a scalar or a Stringable. SQLite throws a
+     *                                    QueryException instead.
      */
     public function execute(string $query, array $bindings): Result;
 }

@@ -36,8 +36,11 @@ final class SqliteConnection implements DatabaseConnection, Resettable
     private bool $inTransaction = false;
 
     /**
-     * @param array<string, mixed> $config
+     * Does not open the database; the first query or connect() does.
+     *
+     * @param array<string, mixed> $config `database` and `max_lifetime`.
      * @param (Closure(): int)|null $clock Current Unix time; time() by default.
+     * @throws RuntimeException When the sqlite3 extension is not loaded.
      */
     public function __construct(
         private readonly array $config = [],
