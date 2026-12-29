@@ -37,7 +37,7 @@ use Atria\System\Contracts\WorkerRuntime;
  */
 final class CoreServices
 {
-    /** The Core registers its own only when the application did not. */
+    /** The Core registers its own with registerDefault(), only when the application did not. */
     private const REPLACEABLE = [
         ExceptionHandler::class,
         PasswordHasher::class,
@@ -74,6 +74,34 @@ final class CoreServices
         ViteManager::class,
         WorkerRuntime::class,
     ];
+
+    /**
+     * Registers the Core's implementation of a replaceable contract, unless the application
+     * registered its own.
+     *
+     * @param class-string $contract
+     * @param bool $shared Whether every resolution returns the same instance.
+     */
+    public static function registerDefault(
+        Container $container,
+        string $contract,
+        callable|string $default,
+        bool $shared = false,
+    ): void {
+        if (!in_array($contract, self::REPLACEABLE, true)) {
+            throw new \LogicException("{$contract} is not one of the contracts that the application can replace.");
+        }
+
+        if ($container->has($contract)) {
+            return;
+        }
+
+        if ($shared) {
+            $container->singleton($contract, $default);
+        } else {
+            $container->bind($contract, $default);
+        }
+    }
 
     /** @throws \InvalidArgumentException When the application cannot register the service. */
     public static function assertReplaceable(string $service): void

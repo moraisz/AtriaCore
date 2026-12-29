@@ -179,9 +179,7 @@ final class Config
 
     private function configureExceptionHandler(Container $container): void
     {
-        if (!$container->has(ExceptionHandler::class)) {
-            $container->bind(ExceptionHandler::class, HttpExceptionHandler::class);
-        }
+        CoreServices::registerDefault($container, ExceptionHandler::class, HttpExceptionHandler::class);
     }
 
     /**
@@ -219,19 +217,16 @@ final class Config
 
         $connectionConfig = $databaseConfig['connections'][$driver] ?? [];
 
-        if (!$container->has(DatabaseConnection::class)) {
-            $container->singleton(
-                DatabaseConnection::class,
-                static function () use ($resolved, $connectionConfig): DatabaseConnection {
-                    $class = $resolved['connection'];
-                    return new $class($connectionConfig);
-                },
-            );
-        }
-
-        if (!$container->has(QueryBuilder::class)) {
-            $container->bind(QueryBuilder::class, $resolved['query_builder']);
-        }
+        CoreServices::registerDefault(
+            $container,
+            DatabaseConnection::class,
+            static function () use ($resolved, $connectionConfig): DatabaseConnection {
+                $class = $resolved['connection'];
+                return new $class($connectionConfig);
+            },
+            shared: true,
+        );
+        CoreServices::registerDefault($container, QueryBuilder::class, $resolved['query_builder']);
 
         $container->bind(
             Schema::class,
@@ -296,9 +291,12 @@ final class Config
 
         $container->singleton(AuthConfig::class, static fn(): AuthConfig => $authConfig);
 
-        if (!$container->has(PasswordHasher::class)) {
-            $container->singleton(PasswordHasher::class, NativePasswordHasher::class);
-        }
+        CoreServices::registerDefault(
+            $container,
+            PasswordHasher::class,
+            NativePasswordHasher::class,
+            shared: true,
+        );
 
         $container->singleton(
             AuthManager::class,
