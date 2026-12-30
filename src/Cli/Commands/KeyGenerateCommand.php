@@ -9,6 +9,8 @@ use Atria\Cli\Input;
 use Atria\Cli\Output;
 
 /**
+ * Prints a new random key. It is not saved anywhere: the developer copies it to the environment.
+ *
  * @internal Registered by Config; run it through `atria`.
  */
 final class KeyGenerateCommand extends Command

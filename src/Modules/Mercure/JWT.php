@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace Atria\Modules\Mercure;
 
+/** Creates and reads JSON Web Tokens signed with HS256, the only algorithm supported. */
 final class JWT
 {
     /**
+     * Creates a signed token. The payload is readable by whoever has it: it is signed, not encrypted.
+     *
+     * A payload that cannot be converted to JSON becomes an empty one, without an error.
+     *
      * @param array<string, mixed> $payload
+     * @throws \InvalidArgumentException When the algorithm is not HS256.
      */
     public static function encode(array $payload, string $secret, string $algorithm = 'HS256'): string
     {
@@ -26,8 +32,13 @@ final class JWT
     }
 
     /**
+     * Checks the signature and returns the payload. The dates are not checked: a token whose `exp`
+     * has passed is accepted, so the caller must check it.
+     *
      * @param array<int, string> $allowedAlgorithms
      * @return array<string, mixed>
+     * @throws \InvalidArgumentException When the token is malformed, its algorithm is not allowed or
+     *                                   not supported, or the signature does not match.
      */
     public static function decode(string $jwt, string $secret, array $allowedAlgorithms = ['HS256']): array
     {

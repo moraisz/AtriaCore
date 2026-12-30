@@ -14,11 +14,12 @@ $app->run();
 The configuration loader reads application-owned PHP files for the container, database,
 FrankenPHP, Mercure, routes, and views. `config/auth.php` and `config/vite.php` are
 optional: the Auth and Vite modules are registered only when their file exists.
+[Configuration](05-configuration.md) lists every key of every file.
 
 The CLI entry point follows the same configuration model. `bin/atria` creates an `App`
 using the current project's `config/` directory and calls `App::handleCommand()`, which
 configures the container for the CLI and hands the arguments to `Atria\Cli\CommandRunner`
-(see Built-in Modules › CLI).
+(see [CLI](modules/cli.md)).
 
 ### Environment variables in configuration
 
@@ -44,7 +45,7 @@ For each request, the runtime follows this sequence:
 1. Build an `Atria\Http\Request` from PHP globals.
 2. Match the request method and path against registered routes.
 3. Answer 403 when the request changes state and comes from another site
-   (see Built-in Modules › CSRF).
+   (see [CSRF](modules/http.md#csrf)).
 4. Send the Early Hints, when they are on and the request qualifies.
 5. Resolve route middleware and the controller through the container.
 6. Execute middleware around the route callback.
@@ -192,7 +193,7 @@ The rule does not depend on what is active: `AuthManager` is refused without `co
 too. An `Output` is passed to `App::handleCommand()` instead.
 
 With its own `QueryBuilder`, an application does not get the prepared query that identifies the
-login on PostgreSQL ([Concurrent queries](03-modules.md#concurrent-queries)). The Auth module
+login on PostgreSQL ([Concurrent queries](modules/database.md#concurrent-queries)). The Auth module
 then runs that query the common way, with the same results.
 
 Inside the Core, `Atria\System\CoreServices` holds both lists. A service that `App` or `Config`
@@ -314,7 +315,7 @@ timers, stream watchers and suspended tasks are dropped. Code outside `Task::run
 while waiting, exactly like synchronous code, so the loop is invisible until a request
 opts into `Task::concurrently()` or `Task::run()`. Only non-blocking I/O overlaps: the PostgreSQL
 and MySQL drivers suspend while waiting for the server, while SQLite runs the tasks one
-after another.
+after another. [Async](modules/async.md) explains the loop, the tasks and their failures.
 
 ## Testing Lifecycle Behavior
 

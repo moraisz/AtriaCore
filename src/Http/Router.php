@@ -11,6 +11,17 @@ use Atria\System\Container;
 use Atria\Modules\View\ViewManager;
 use Atria\Modules\Mercure\MercureManager;
 
+/**
+ * Holds the application's routes and answers each request with the first one, in the order
+ * they were registered, whose method and path match.
+ *
+ * A path may have parameters, such as "/users/{id}". Each one matches a single segment and is
+ * read with Request::getParam(). The callback is a function that receives the request and the
+ * response, or a controller class and the name of its action, which receives no arguments. When
+ * it does not return a Response, the one that was prepared for the request is sent.
+ *
+ * Middlewares run in the order of the list, around the callback.
+ */
 final class Router
 {
     /** @var array<int, array<string, mixed>> */
@@ -20,9 +31,12 @@ final class Router
     public function __construct(private readonly Container $container) {}
 
     /**
+     * Registers a route for GET. It does not answer HEAD requests.
+     *
      * @param callable(Request, Response): Response|array{class-string, string} $callback
      * @param array<int, class-string> $middleware
      * @param array<string, string>|null $earlyHints Added to the global hints; an empty list turns hints off.
+     * @throws \InvalidArgumentException When a path or type of $earlyHints is invalid.
      */
     public function get(
         string $path,
@@ -34,10 +48,13 @@ final class Router
     }
 
     /**
+     * Registers a route for POST. A request from another site gets a 403, unless $csrf is false.
+     *
      * @param callable(Request, Response): Response|array{class-string, string} $callback
      * @param array<int, class-string> $middleware
      * @param array<string, string>|null $earlyHints Added to the global hints; an empty list turns hints off.
      * @param bool $csrf False accepts requests from other sites, for routes that do not rely on cookies.
+     * @throws \InvalidArgumentException When a path or type of $earlyHints is invalid.
      */
     public function post(
         string $path,
@@ -50,10 +67,13 @@ final class Router
     }
 
     /**
+     * Registers a route for PUT. A request from another site gets a 403, unless $csrf is false.
+     *
      * @param callable(Request, Response): Response|array{class-string, string} $callback
      * @param array<int, class-string> $middleware
      * @param array<string, string>|null $earlyHints Added to the global hints; an empty list turns hints off.
      * @param bool $csrf False accepts requests from other sites, for routes that do not rely on cookies.
+     * @throws \InvalidArgumentException When a path or type of $earlyHints is invalid.
      */
     public function put(
         string $path,
@@ -66,10 +86,13 @@ final class Router
     }
 
     /**
+     * Registers a route for DELETE. A request from another site gets a 403, unless $csrf is false.
+     *
      * @param callable(Request, Response): Response|array{class-string, string} $callback
      * @param array<int, class-string> $middleware
      * @param array<string, string>|null $earlyHints Added to the global hints; an empty list turns hints off.
      * @param bool $csrf False accepts requests from other sites, for routes that do not rely on cookies.
+     * @throws \InvalidArgumentException When a path or type of $earlyHints is invalid.
      */
     public function delete(
         string $path,
@@ -112,7 +135,13 @@ final class Router
     }
 
     /**
+     * Runs the matching route, with its middlewares, and returns the response without sending it.
+     *
+     * Without a matching route the response is a 404: JSON when the request is JSON, otherwise the
+     * view pages/errors/404. Exceptions of the route are not caught.
+     *
      * @internal Called by App for each request.
+     * @throws RouteDispatchException When a controller, a middleware or a service has the wrong type.
      */
     public function run(Request $request): Response
     {

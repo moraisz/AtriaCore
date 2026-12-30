@@ -52,6 +52,10 @@ abstract class AuthMigration extends Migration
         }
     }
 
+    /**
+     * Fails when `refresh_tokens` exists and its columns are not exactly those of the 1.x table,
+     * so the migrations never delete one of the application.
+     */
     protected function checkRefreshTokens(): void
     {
         $this->checkOwnTable('refresh_tokens', [

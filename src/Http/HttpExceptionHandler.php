@@ -11,6 +11,11 @@ use Atria\Modules\Mercure\Exceptions\MercureTransportException;
 /**
  * The default exception handler. An application's own handler can receive it in the
  * constructor and delegate to it.
+ *
+ * Answers in JSON with the status of the exception: that of an HttpException, 502 for a
+ * MercureTransportException and 500 for the others. From 500 up, the exception goes to the log and the client
+ * sees only a generic message. An HttpException below 500 in a POST that is not JSON, such as a
+ * form, redirects back instead, with the message in the session under "error".
  */
 final class HttpExceptionHandler implements ExceptionHandler
 {
@@ -24,6 +29,7 @@ final class HttpExceptionHandler implements ExceptionHandler
 
     private readonly Session $session;
 
+    /** Receives the session that keeps the message of a refused form; without one, creates it. */
     public function __construct(?Session $session = null)
     {
         $this->session = $session ?? new Session();

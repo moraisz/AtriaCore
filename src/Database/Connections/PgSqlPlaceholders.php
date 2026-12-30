@@ -15,6 +15,10 @@ namespace Atria\Database\Connections;
  */
 final class PgSqlPlaceholders
 {
+    /**
+     * Returns the SQL with its placeholders numbered from `$1`, in order. The number of bindings
+     * is not checked here; the server rejects a mismatch.
+     */
     public static function convert(string $sql): string
     {
         if (!str_contains($sql, '?')) {

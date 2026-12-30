@@ -42,6 +42,13 @@ final class PgSqlLink implements ConnectionLink
         private readonly int $connectedAt,
     ) {}
 
+    /**
+     * Connects to the server, suspending the current task, not the thread, until it is ready.
+     *
+     * @param string $dsn A libpq connection string.
+     * @param int $now Unix time that connectedAt() returns.
+     * @throws QueryException When the connection fails.
+     */
     public static function open(string $dsn, EventLoop $loop, int $now): self
     {
         $connection = @pg_connect($dsn, PGSQL_CONNECT_ASYNC | PGSQL_CONNECT_FORCE_NEW);
@@ -60,9 +67,6 @@ final class PgSqlLink implements ConnectionLink
         return $link;
     }
 
-    /**
-     * @param array<int, mixed> $bindings
-     */
     public function query(string $sql, array $bindings): Result
     {
         $params = array_map(self::toParameter(...), array_values($bindings));

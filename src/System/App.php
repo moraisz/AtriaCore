@@ -18,6 +18,10 @@ use Atria\Cli\AbstractClasses\Command;
 use Atria\Cli\Output;
 use Atria\Cli\CommandRunner;
 
+/**
+ * The application: public/index.php calls run() to answer HTTP requests, and the CLI calls
+ * handleCommand().
+ */
 final class App
 {
     private Config $config;
@@ -26,6 +30,9 @@ final class App
     private readonly WorkerRuntime $workerRuntime;
 
     /**
+     * Only stores the arguments; the configuration is loaded by run() or handleCommand().
+     *
+     * @param string $configPath The directory of the configuration files.
      * @param WorkerRuntime|null $workerRuntime Internal: replaced only by the Core's own tests.
      */
     public function __construct(private readonly string $configPath, ?WorkerRuntime $workerRuntime = null)
@@ -33,6 +40,13 @@ final class App
         $this->workerRuntime = $workerRuntime ?? new FrankenPhpWorkerRuntime();
     }
 
+    /**
+     * Loads the configuration and answers the current request or, in worker mode, one request
+     * after another, until the server stops the worker or it reaches `max_requests`.
+     *
+     * An exception thrown while a request is handled becomes a response. One thrown while the
+     * configuration is loaded is not caught.
+     */
     public function run(): void
     {
         $this->container = new Container();
@@ -86,7 +100,9 @@ final class App
         }
     }
 
-    // handler function for FrankenPHP
+    /**
+     * Answers one request and clears its state, even when it fails.
+     */
     private function handleRequest(): void
     {
         $request = null;

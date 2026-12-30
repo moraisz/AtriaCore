@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Atria\Database\QueryBuilders;
 
 /**
+ * PostgreSQL dialect. An INSERT returns the inserted rows through RETURNING.
+ *
  * @internal Registered by Config for the driver of config/database.php.
  */
 final class PgSqlQueryBuilder extends SqlQueryBuilder

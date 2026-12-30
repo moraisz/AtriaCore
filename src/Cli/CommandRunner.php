@@ -25,6 +25,8 @@ final class CommandRunner
     private readonly Output $output;
 
     /**
+     * Registers the commands. Their classes are only instantiated when they run.
+     *
      * @param list<class-string<Command>> $commands
      * @param resource|null $stdin Defaults to STDIN; decides whether prompts are interactive.
      * @param (Closure(string): (string|false))|null $reader Prompt reader; injectable for tests.
@@ -44,7 +46,10 @@ final class CommandRunner
     }
 
     /**
+     * Registers a command. It replaces an earlier one with the same name.
+     *
      * @param class-string<Command> $command
+     * @throws InvalidArgumentException When the class does not extend Command.
      */
     public function add(string $command): void
     {
@@ -56,7 +61,9 @@ final class CommandRunner
     }
 
     /**
-     * @return array<string, class-string<Command>> By name, sorted.
+     * The registered commands, sorted by name.
+     *
+     * @return array<string, class-string<Command>>
      */
     public function commands(): array
     {
@@ -83,6 +90,12 @@ final class CommandRunner
     }
 
     /**
+     * Runs the command named in the arguments, or `list` when there is no name.
+     *
+     * An unknown command or invalid input gives Command::INVALID. An exception thrown by the
+     * command is written as an error, with its trace only in verbose mode, and gives
+     * Command::FAILURE.
+     *
      * @param list<string> $argv Including the script name, like $_SERVER['argv'].
      * @return int Exit code.
      */
@@ -132,6 +145,8 @@ final class CommandRunner
     }
 
     /**
+     * Writes the description, usage, arguments and options of the command, without creating it.
+     *
      * @param class-string<Command> $command
      */
     public function help(string $command): void
@@ -167,7 +182,7 @@ final class CommandRunner
     }
 
     /**
-     * Two aligned columns, the first one green.
+     * Writes two aligned columns, the first one green.
      *
      * @param list<array{string, string}> $rows
      * @param int|null $width Width of the first column; defaults to its widest cell.

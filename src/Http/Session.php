@@ -44,11 +44,16 @@ final class Session
         }
     }
 
+    /** Whether the session is open for writing, holding its lock. After only reads it is false. */
     public function isStarted(): bool
     {
         return session_status() === PHP_SESSION_ACTIVE;
     }
 
+    /**
+     * A value of the session, or the default when there is no session or the value is absent or null.
+     * Does not create a session nor keep its lock.
+     */
     public function get(string $key, mixed $default = null): mixed
     {
         if (!$this->load()) {
@@ -58,6 +63,10 @@ final class Session
         return $_SESSION[$key] ?? $default;
     }
 
+    /**
+     * Stores a value. Opens the session for writing, creating it when the visitor has none, and
+     * keeps its lock until the end of the request.
+     */
     public function put(string $key, mixed $value): void
     {
         $this->start();
@@ -83,6 +92,7 @@ final class Session
         return $value;
     }
 
+    /** Removes a value. Opens the session for writing, like put(), even when the key does not exist. */
     public function forget(string $key): void
     {
         $this->start();

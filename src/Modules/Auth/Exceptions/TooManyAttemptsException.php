@@ -11,6 +11,9 @@ namespace Atria\Modules\Auth\Exceptions;
 final class TooManyAttemptsException extends AuthenticationException
 {
     /**
+     * Always has the status 429 and the Retry-After header. Without a message, creates one in
+     * English with the wait in minutes.
+     *
      * @param int $retryAfter Seconds until another attempt is accepted.
      */
     public function __construct(public readonly int $retryAfter, ?string $message = null)

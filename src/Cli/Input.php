@@ -24,8 +24,12 @@ final class Input
     ) {}
 
     /**
+     * Reads the tokens and fills in the defaults of what was not given.
+     *
      * @internal Called by CommandRunner.
      * @param list<string> $tokens Command line without the script and command names.
+     * @throws InvalidInputException When an option is unknown or has a wrong value, or when an
+     *                               argument is missing or left over.
      */
     public static function parse(Definition $definition, array $tokens): self
     {
@@ -74,6 +78,10 @@ final class Input
         return new self(self::assignArguments($definition, $positional), self::withDefaults($definition, $given));
     }
 
+    /**
+     * The argument's value, or its default when it was not given. Null when it has no default or
+     * the definition does not have it.
+     */
     public function argument(string $name): ?string
     {
         return $this->arguments[$name] ?? null;

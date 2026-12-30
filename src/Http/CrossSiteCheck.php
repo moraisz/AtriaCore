@@ -14,6 +14,11 @@ final class CrossSiteCheck
 {
     private const array SAFE_METHODS = ['GET', 'HEAD', 'OPTIONS'];
 
+    /**
+     * Whether the request may proceed. GET, HEAD and OPTIONS always may. The others may when
+     * Sec-Fetch-Site says the request came from the same origin or directly from the user or, without
+     * that header, when Origin is absent or matches the Host.
+     */
     public static function allows(Request $request): bool
     {
         if (in_array($request->getMethod(), self::SAFE_METHODS, true)) {
